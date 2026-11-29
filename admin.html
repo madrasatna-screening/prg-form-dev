@@ -52,6 +52,8 @@
     <div class="tabs">
       <button class="btn on" data-tab="subs">التسليمات</button>
       <button class="btn" data-tab="users">المستخدمين</button>
+      <button class="btn" data-tab="viewers">المشاهدين</button>
+      <button class="btn" data-tab="report">تقرير المشاهدة</button>
     </div>
 
     <section id="tab-subs">
@@ -89,6 +91,40 @@
         <div class="scroll"><table id="ut"></table></div>
         <div class="msg">لتغيير باسورد مستخدم: امسحه من Firebase Console (Authentication ← Users)، وأضفه هنا من جديد.</div>
       </div>
+    </section>
+
+    <section id="tab-viewers" hidden>
+      <div class="card">
+        <b>إضافة مشاهد للقائمة</b>
+        <form id="vf" class="row" style="margin-top:8px">
+          <div><label>اسم المشاهد</label><input id="vn" placeholder="أحمد إمام"></div>
+          <button class="btn p" type="submit">إضافة</button>
+        </form>
+        <div class="msg" id="vm"></div>
+        <div class="msg">القائمة دي هي اللي بتظهر للمشاهد في خانة الاسم تحت SCREENER. حذف اسم من القائمة مبيمسحش مراجعاته القديمة.</div>
+      </div>
+      <div class="card"><b>المشاهدين</b>
+        <div class="scroll"><table id="vt"></table></div>
+      </div>
+    </section>
+
+    <section id="tab-report" hidden>
+      <div class="card">
+        <div class="row">
+          <div><label>المشاهد</label><select id="rv"><option value="">الكل</option></select></div>
+          <div><label>من تاريخ</label><input type="date" id="rf"></div>
+          <div><label>إلى تاريخ</label><input type="date" id="rto"></div>
+          <div><label>النتيجة</label><select id="rr"><option value="">الكل</option><option value="approved">صالحة للإذاعة</option><option value="changes">فيها ملاحظات</option></select></div>
+          <div><label>بحث</label><input id="rq" placeholder="كود / منتج"></div>
+          <button class="btn" id="rreload">تحديث</button>
+          <button class="btn p" id="rcsv">تصدير CSV</button>
+        </div>
+        <div class="msg" id="rm"></div>
+      </div>
+      <div class="card"><b>عدد المراجعات لكل مشاهد</b>
+        <div class="scroll"><table id="rs"></table></div>
+      </div>
+      <div class="card"><div class="scroll"><table id="rtb"></table></div></div>
     </section>
   </main>
 </div>
@@ -146,7 +182,11 @@ document.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click",
   document.querySelectorAll("[data-tab]").forEach(x => x.classList.toggle("on", x === b));
   $("tab-subs").hidden = b.dataset.tab !== "subs";
   $("tab-users").hidden = b.dataset.tab !== "users";
+  $("tab-viewers").hidden = b.dataset.tab !== "viewers";
+  $("tab-report").hidden = b.dataset.tab !== "report";
   if (b.dataset.tab === "users") loadUsers();
+  if (b.dataset.tab === "viewers") loadViewers();
+  if (b.dataset.tab === "report" && !RC) loadReport();
 }));
 
 /* ---------- submissions ---------- */
@@ -216,9 +256,9 @@ $("tb").addEventListener("click", async e => {
 });
 $("csv").onclick = () => {
   const rows = filtered(true), q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
-  const head = ["التاريخ","المستخدم","القناة","نوع البرنامج","الصف","المادة","رقم الحلقة","الكود","المنتج","المقدم","التيرم","تاريخ الاستلام","تاريخ الإذاعة","عدد الطباعات"];
+  const head = ["التاريخ","المستخدم","القناة","نوع البرنامج","الصف","المادة","رقم الحلقة","الكود","المنتج","المقدم","التيرم","تاريخ الاستلام","تاريخ الإذاعة","عدد الطباعات","الحالة","عدد المشاهدات"];
   const lines = [head.map(q).join(",")].concat(rows.map(r =>
-    [fmt(r.date), r.username, r.channel, r.programType, r.grade, r.subject, r.episode, r.code, r.producer, r.presenter, r.term, r.receivingDate, r.broadcastDate, r.prints || 1].map(q).join(",")));
+    [fmt(r.date), r.username, r.channel, r.programType, r.grade, r.subject, r.episode, r.code, r.producer, r.presenter, r.term, r.receivingDate, r.broadcastDate, r.prints || 1, ST[r.status] || "", r.round || 0].map(q).join(",")));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
   a.download = "submissions_" + ($("fm").value || "all") + ".csv";
@@ -234,7 +274,10 @@ async function loadUsers() {
 }
 $("ut").addEventListener("change", async e => {
   const s = e.target.closest("select[data-role]"); if (!s) return;
-  try { await updateDoc(doc(db, "allowed", s.dataset.role), { role: s.value }); }
+  try {
+    await updateDoc(doc(db, "allowed", s.dataset.role), { role: s.value });
+    if (s.value === "library") { const v = await readViewers(); if (v.list.length) await updateDoc(doc(db, "allowed", s.dataset.role), { viewers: v.list }); }
+  }
   catch (err) { alert("خطأ: " + (err.code || err.message)); await loadUsers(); }
 });
 $("ut").addEventListener("click", async e => {
@@ -257,7 +300,7 @@ $("uf").addEventListener("submit", async e => {
       if (err.code !== "auth/email-already-in-use") throw err;
       uid = (await signInWithEmailAndPassword(secAuth, email, pw)).user.uid; again = true;   // existing user: re-activate
     }
-    await setDoc(doc(db, "allowed", uid), { username: name, displayName: $("nn").value.trim(), role: $("nr").value, createdAt: serverTimestamp(), mustChange: true });
+    await setDoc(doc(db, "allowed", uid), { username: name, displayName: $("nn").value.trim(), role: $("nr").value, createdAt: serverTimestamp(), mustChange: true, ...($("nr").value === "library" ? { viewers: (await readViewers()).list } : {}) });
     await signOut(secAuth);
     umsg(again ? "المستخدم اتفعّل تاني" : "المستخدم اتضاف", true);
     $("nu").value = ""; $("np").value = ""; $("nn").value = ""; $("nr").value = "producer";
@@ -268,6 +311,104 @@ $("uf").addEventListener("submit", async e => {
       : "خطأ: " + (err.code || err.message), false);
   }
 });
+
+/* ---------- viewers list (shown to the library as a dropdown under SCREENER) ---------- */
+async function readViewers() {
+  const snap = await getDocs(collection(db, "allowed"));
+  const libs = [], set = new Set();
+  snap.docs.forEach(d => { const x = d.data(); if (x.role === "library") { libs.push(d.id); (x.viewers || []).forEach(n => set.add(n)); } });
+  return { libs, list: [...set].sort((a, b) => a.localeCompare(b, "ar")) };
+}
+const writeViewers = (libs, list) => Promise.all(libs.map(id => updateDoc(doc(db, "allowed", id), { viewers: list })));
+let VIEW = { libs: [], list: [] };
+const vmsg = (t, ok) => { $("vm").textContent = t; $("vm").className = "msg " + (ok ? "ok" : "err"); };
+async function loadViewers() {
+  try { VIEW = await readViewers(); } catch (err) { vmsg("خطأ: " + (err.code || err.message), false); return; }
+  $("vt").innerHTML = "<tr><th>الاسم</th><th></th></tr>"
+    + (VIEW.list.length ? VIEW.list.map(n => '<tr><td>' + esc(n) + '</td><td><button class="btn d" data-vdel="' + esc(n) + '">حذف</button></td></tr>').join("")
+                        : '<tr><td colspan="2">القائمة فاضية — المشاهد هيكتب اسمه بإيده لحد ما تضيف أسماء.</td></tr>');
+  if (!VIEW.libs.length) vmsg("مفيش حساب بدور «مشاهد (مكتبة)». أضف واحد من تبويب المستخدمين الأول.", false);
+  else if (VIEW.list.length) { try { await writeViewers(VIEW.libs, VIEW.list); } catch (err) {} }
+}
+$("vf").addEventListener("submit", async e => {
+  e.preventDefault();
+  const n = $("vn").value.trim().replace(/\s+/g, " "); if (!n) return;
+  try {
+    VIEW = await readViewers();
+    if (!VIEW.libs.length) return vmsg("مفيش حساب بدور «مشاهد (مكتبة)». أضف واحد من تبويب المستخدمين الأول.", false);
+    if (VIEW.list.includes(n)) return vmsg("الاسم ده موجود في القائمة.", false);
+    await writeViewers(VIEW.libs, [...VIEW.list, n]);
+    $("vn").value = ""; await loadViewers(); vmsg("اتضاف: " + n, true);
+  } catch (err) { vmsg("خطأ: " + (err.code || err.message), false); }
+});
+$("vt").addEventListener("click", async e => {
+  const b = e.target.closest("[data-vdel]"); if (!b) return;
+  const n = b.dataset.vdel;
+  if (!confirm("تحذف «" + n + "» من القائمة؟ المراجعات القديمة باسمه هتفضل زي ما هي.")) return;
+  try {
+    VIEW = await readViewers();
+    await writeViewers(VIEW.libs, VIEW.list.filter(x => x !== n));
+    await loadViewers(); vmsg("اتحذف: " + n, true);
+  } catch (err) { vmsg("خطأ: " + (err.code || err.message), false); }
+});
+
+/* ---------- who watched what ---------- */
+let RC = null;
+const RES = r => r === "approved" ? "صالحة للإذاعة" : "فيها ملاحظات";
+async function loadReport() {
+  $("rm").textContent = "جاري تحميل المراجعات…";
+  try {
+    if (!all.length) await loadSubs();
+    const subs = all.filter(r => (r.round || 0) > 0), out = [];
+    for (let i = 0; i < subs.length; i += 10) {
+      await Promise.all(subs.slice(i, i + 10).map(async s => {
+        try {
+          const ns = (await getDocs(collection(db, "submissions", s.id, "notes"))).docs.map(d => d.data());
+          ns.filter(n => n.kind === "round").forEach(n => out.push({
+            at: n.ts?.toDate?.() || null, viewer: n.byName || "", round: n.round, result: n.result,
+            notes: ns.filter(x => x.kind === "note" && x.round === n.round).length,
+            code: s.code, producer: s.producer, grade: s.grade, subject: s.subject, episode: s.episode }));
+        } catch (err) {}
+      }));
+      $("rm").textContent = "جاري التحميل… " + Math.min(subs.length, i + 10) + " / " + subs.length;
+    }
+    out.sort((a, b) => (b.at || 0) - (a.at || 0));
+    RC = out;
+    let listed = []; try { listed = (await readViewers()).list; } catch (err) {}
+    const cur = $("rv").value, names = [...new Set([...listed, ...out.map(r => r.viewer).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "ar"));
+    $("rv").innerHTML = '<option value="">الكل</option>' + names.map(n => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("");
+    $("rv").value = names.includes(cur) ? cur : "";
+    renderReport();
+  } catch (err) { $("rm").textContent = "خطأ: " + (err.code || err.message); }
+}
+function reportRows() {
+  const v = $("rv").value, q = $("rq").value.trim().toLowerCase(), r = $("rr").value;
+  const f = $("rf").value ? new Date($("rf").value + "T00:00:00") : null, t = $("rto").value ? new Date($("rto").value + "T23:59:59.999") : null;
+  return (RC || []).filter(x => (!v || x.viewer === v) && (!r || (r === "approved" ? x.result === "approved" : x.result !== "approved"))
+    && (!f || (x.at && x.at >= f)) && (!t || (x.at && x.at <= t))
+    && (!q || [x.code, x.producer].join(" ").toLowerCase().includes(q)));
+}
+function renderReport() {
+  if (!RC) return;
+  const rows = reportRows(), by = {};
+  rows.forEach(x => { const k = x.viewer || "—"; (by[k] = by[k] || { n: 0, eps: new Set() }).n++; by[k].eps.add(x.code); });
+  $("rs").innerHTML = "<tr><th>المشاهد</th><th>عدد المراجعات</th><th>عدد الحلقات المختلفة</th></tr>"
+    + Object.keys(by).sort((a, b) => by[b].n - by[a].n).map(k => "<tr><td>" + esc(k) + "</td><td>" + by[k].n + "</td><td>" + by[k].eps.size + "</td></tr>").join("");
+  $("rtb").innerHTML = "<tr><th>التاريخ</th><th>المشاهد</th><th>المشاهدة</th><th>النتيجة</th><th>الكود</th><th>المنتج</th><th>الصف</th><th>المادة</th><th>الحلقة</th><th>عدد الملاحظات</th></tr>"
+    + rows.map(x => "<tr><td>" + esc(fmt(x.at)) + "</td><td>" + esc(x.viewer) + "</td><td>" + esc(ORD[x.round - 1] || x.round) + "</td><td>" + RES(x.result) + "</td><td>" + esc(x.code) + "</td><td>" + esc(x.producer) + "</td><td>" + esc(x.grade) + "</td><td>" + esc(x.subject) + "</td><td>" + esc(x.episode) + "</td><td>" + x.notes + "</td></tr>").join("");
+  $("rm").textContent = rows.length + " مراجعة";
+}
+["rv", "rf", "rto", "rr", "rq"].forEach(id => $(id).addEventListener("input", renderReport));
+$("rreload").onclick = () => { RC = null; loadSubs().then(loadReport).catch(err => $("rm").textContent = "خطأ: " + (err.code || err.message)); };
+$("rcsv").onclick = () => {
+  const rows = reportRows(), q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+  const head = ["التاريخ", "المشاهد", "المشاهدة", "النتيجة", "الكود", "المنتج", "الصف", "المادة", "رقم الحلقة", "عدد الملاحظات"];
+  const lines = [head.map(q).join(",")].concat(rows.map(x => [fmt(x.at), x.viewer, ORD[x.round - 1] || x.round, RES(x.result), x.code, x.producer, x.grade, x.subject, x.episode, x.notes].map(q).join(",")));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  a.download = "reviews_" + ($("rv").value || "all") + ".csv";
+  document.body.appendChild(a); a.click(); a.remove();
+};
 </script>
 </body>
 </html>
