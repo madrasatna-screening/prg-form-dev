@@ -1194,6 +1194,10 @@ window.addEventListener("beforeprint", apply);
   .mic.rec{background-color:#d93025;border-color:#d93025;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffffff' d='M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z'/%3E%3C/svg%3E");animation:micp 1.2s infinite}
   @keyframes micp{0%{box-shadow:0 0 0 0 rgba(217,48,37,.55)}100%{box-shadow:0 0 0 12px rgba(217,48,37,0)}}
   #sheet td.ed-desc{padding-left:44px}
+  .micfloat{position:absolute;z-index:60;width:34px;height:34px;border:1px solid #dadce0;border-radius:50%;padding:0;cursor:pointer;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%235f6368' d='M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z'/%3E%3C/svg%3E") center/21px no-repeat;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+  .micfloat[hidden]{display:none}
+  .micfloat:hover{background-color:#f1f3f4}
+  .micfloat.rec{background-color:#d93025;border-color:#d93025;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffffff' d='M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z'/%3E%3C/svg%3E");animation:micp 1.2s infinite}
   #openbar button.micbtn{width:38px;height:38px;border:1px solid #dadce0;border-radius:50%;padding:0;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%235f6368' d='M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z'/%3E%3C/svg%3E") center/22px no-repeat;box-shadow:0 1px 3px rgba(0,0,0,.25)}
   #openbar button.micbtn:hover{background-color:#f1f3f4}
   #openbar button.micbtn.rec{background-color:#d93025;border-color:#d93025;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffffff' d='M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z'/%3E%3C/svg%3E");animation:micp 1.2s infinite}
@@ -1345,15 +1349,35 @@ function toggleMic() {
     setDesc(tr, (base ? base + " " : "") + (f + i).trim());
   };
   r.onerror = ev => { if (ev.error === "not-allowed" || ev.error === "service-not-allowed") alert("لازم تسمح للمتصفح باستخدام الميكروفون عشان التسجيل الصوتي يشتغل."); };
-  r.onend = () => { mb()?.classList.remove("rec"); if (rec === r) rec = null; };
+  r.onend = () => { mb()?.classList.remove("rec"); if (rec === r) rec = null; if (!(document.activeElement && document.activeElement.closest && document.activeElement.closest("tr[data-ed]"))) fmic.hidden = true; };
   rec = r; mb()?.classList.add("rec");
   try { r.start(); } catch (e) { mb()?.classList.remove("rec"); rec = null; }
 }
-tbody && tbody.addEventListener("focusin", e => { const tr = e.target.closest && e.target.closest("tr[data-ed]"); if (tr) activeRow = tr; });
+/* a small floating mic that appears next to the row being edited */
+const fmic = document.createElement("button");
+fmic.id = "lbMic"; fmic.type = "button"; fmic.className = "micfloat"; fmic.hidden = true; fmic.title = "سجّل الملاحظة بالصوت";
+document.body.appendChild(fmic);
+fmic.addEventListener("mousedown", e => e.preventDefault());
+fmic.addEventListener("click", () => toggleMic());
+function placeMic(tr) {
+  const rc = tr.cells[6].getBoundingClientRect();
+  fmic.style.left = Math.round(rc.left + window.scrollX + 6) + "px";
+  fmic.style.top = Math.round(rc.top + window.scrollY + rc.height / 2 - 17) + "px";
+  fmic.hidden = false;
+}
+tbody && tbody.addEventListener("focusin", e => {
+  const tr = e.target.closest && e.target.closest("tr[data-ed]");
+  if (tr) { activeRow = tr; if (!rec) placeMic(tr); }
+});
+tbody && tbody.addEventListener("focusout", () => setTimeout(() => {
+  if (!rec && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("tr[data-ed]"))) fmic.hidden = true;
+}, 200));
+window.addEventListener("resize", () => { if (!fmic.hidden && !rec && activeRow && activeRow.isConnected) placeMic(activeRow); });
 function makeEditable(tr) {
   tr.setAttribute("data-ed", "1");
   tr.cells[1].innerHTML = '<input class="tcin" data-mask="mmss" placeholder="mm:ss" maxlength="6" inputmode="numeric">';
   tr.cells[6].contentEditable = "true";
+  tr.cells[6].classList.add("ed-desc");
 }
 function clearPaper() {
   if (!tbody) return;
@@ -1466,7 +1490,7 @@ function paintBar() {
             changes: "المنتج لسه بينفّذ الملاحظات.",
             fixed: "المنتج نفّذ الملاحظات. راجعها واكتب ملاحظات جديدة، أو اعتمد.",
             approved: "✅ صالحة للإذاعة. الحلقة اتقفلت." }[st];
-    if (canEdit()) extra = '<button type="button" id="lbMic" class="micbtn" title="سجّل الملاحظة بالصوت (في الصف اللي واقف عليه)"></button><button type="button" id="lbAdd">+ صف</button><button type="button" class="ok" id="lbApprove">✅ صالحة للإذاعة (لا توجد ملاحظات)</button><button type="button" class="pr" id="lbSave">💾 حفظ الملاحظات</button>';
+    if (canEdit()) extra = '<button type="button" id="lbAdd">+ صف</button><button type="button" class="ok" id="lbApprove">✅ صالحة للإذاعة (لا توجد ملاحظات)</button><button type="button" class="pr" id="lbSave">💾 حفظ الملاحظات</button>';
   } else {
     txt = { submitted: "⏳ منتظرة مشاهدة المكتبة.",
             changes: `المكتبة (${esc(sub.lastReviewerName || "")}) سابت ملاحظات. علّم «تم» قدام كل ملاحظة نفّذتها (المربع الأزرق على يسار كل ملاحظة)، عدّل الاستمارة لو لزم، وبعدين دوس «📤 تسليم للمكتبة».`,
