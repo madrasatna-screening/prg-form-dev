@@ -836,7 +836,7 @@ function fullForm() {
 /* one record per person per code; printing again only bumps the counter */
 async function record(u, d) {
   const username = u.email.split("@")[0];
-  const ref = doc(db, "submissions", u.uid + "_" + encodeURIComponent(d.code));
+  const ref = doc(db, "submissions", encodeURIComponent(d.code));
   const snap = await getDoc(ref);
   if (!snap.exists()) {
     await setDoc(ref, { ...d, uid: u.uid, username, ts: serverTimestamp(), lastPrintedAt: serverTimestamp(), prints: 1, status: "submitted", round: 0, history: [{ n: 1, at: Date.now() }] });
@@ -848,13 +848,15 @@ async function record(u, d) {
 }
 /* returns a message when this delivery can't be saved right now, "" when it can */
 async function precheck(u, d) {
-  const ref = doc(db, "submissions", u.uid + "_" + encodeURIComponent(d.code));
-  const snap = await getDoc(ref);
+  const ref = doc(db, "submissions", encodeURIComponent(d.code));
+  let snap;
+  try { snap = await getDoc(ref); }
+  catch (e) { if (e && e.code === "permission-denied") return "⚠️ الكود ده اتسلّم قبل كده من منتج تاني، ومينفعش يتسلّم تاني.\n" + d.code; throw e; }
   if (!snap.exists()) return "";
   const st = snap.data().status || "submitted";
   const names = { submitted: "منتظرة المشاهدة", fixed: "اتعدّلت وبتنتظر المشاهدة", approved: "صالحة للإذاعة" };
   if (st !== "changes")
-    return "الحلقة دي اتبعتت للمكتبة بالفعل (حالتها: " + (names[st] || st) + ") ومينفعش تتبعت تاني من استمارة جديدة. لو المكتبة رجّعتها بملاحظات هتقدر تعدّلها من «📋 تسليماتي».";
+    return "⚠️ الكود ده اتسلّم قبل كده للمكتبة (حالته: " + (names[st] || st) + ") ومينفعش تتبعت تاني من استمارة جديدة. لو المكتبة رجّعتها بملاحظات هتقدر تعدّلها من «📋 تسليماتي».";
   let opened = ""; try { opened = localStorage.getItem("prgdev_open") || ""; } catch (e) {}
   if (opened !== ref.id) return "المكتبة سابت ملاحظات على الحلقة دي. افتحها من «📋 تسليماتي» وعدّل عليها، مش من استمارة جديدة.";
   {
@@ -926,7 +928,7 @@ subBtn?.addEventListener("click", async () => {
   try { await record(u, d); done("✓ اتسلّمت للمكتبة"); setTimeout(() => document.getElementById("yesNew")?.click(), 400); }
   catch (err) {
     alert(err.code === "permission-denied"
-      ? "التسليم متسجلش: حسابك مش مفعّل أو موقوف. كلّم الأدمن."
+      ? "التسليم متسجلش: الكود ده اتسلّم قبل كده، أو حسابك مش مفعّل. كلّم الأدمن لو متأكد إنه لسه ماتسلّمش."
       : "التسليم متسجلش (" + (err.code || err.message) + "). اتأكد من النت وجرّب تاني.");
     done(SUB_TXT);
   }
@@ -1445,9 +1447,9 @@ function closeOpen() {
 }
 function startOpen(uid) {
   if (stopSub) { stopSub(); stopSub = null; } if (stopNotes) { stopNotes(); stopNotes = null; }
-  if (!openId || (!libMode && !openId.startsWith(uid + "_"))) { if (openId) closeOpen(); paintBar(); return; }
+  if (!openId) { if (openId) closeOpen(); paintBar(); return; }
   stopSub = onSnapshot(doc(db, "submissions", openId), s => {
-    if (!s.exists()) { closeOpen(); return; }
+    if (!s.exists() || (!libMode && s.data().uid !== uid)) { closeOpen(); return; }
     sub = { id: s.id, ...s.data() }; paintBar(); paintPaper();
   }, () => closeOpen());
   stopNotes = onSnapshot(collection(db, "submissions", openId, "notes"), snap => {
