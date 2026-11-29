@@ -1683,7 +1683,7 @@ function paintPaper() {
       if (canReply) {
         const ri = document.createElement("input");
         ri.type = "text"; ri.className = "rplyin"; ri.dataset.nid = n.id; ri.maxLength = 300; ri.value = n.reply || "";
-        ri.placeholder = "اكتب ردك على الملاحظة (اختياري)، مثلًا: الجملة صحيحة بعد مراجعة الكتاب";
+        ri.placeholder = "اكتب ردك على الملاحظة (اختياري)";
         tr.cells[6].appendChild(ri);
       }
       if (n.reply) {
