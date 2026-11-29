@@ -62,6 +62,8 @@
           <div><label>الشهر</label><input type="month" id="fm"></div>
           <div><label>المستخدم</label><select id="fu"><option value="">الكل</option></select></div>
           <div><label>بحث</label><input id="fq" placeholder="كود / منتج / مقدم"></div>
+          <div><label>الحالة</label><select id="fs"><option value="">الكل</option><option value="submitted">منتظرة المشاهدة</option><option value="changes">فيها ملاحظات</option><option value="fixed">تم التعديل</option><option value="approved">صالحة للإذاعة</option></select></div>
+          <div><label>عدد المراجعات</label><select id="fr"><option value="">الكل</option><option value="0">من غير مراجعة</option><option value="1">مراجعة واحدة</option><option value="2">مراجعتين</option><option value="3">3 فأكتر</option></select></div>
           <button class="btn" id="fall">كل الشهور</button>
           <button class="btn" id="reload">تحديث</button>
           <button class="btn p" id="csv">تصدير CSV</button>
@@ -206,8 +208,25 @@ function filtered(withUser) {
     if (m && monthOf(r.date) !== m) return false;
     if (withUser && u && r.username !== u) return false;
     if (q && ![r.code, r.producer, r.presenter, r.username].join(" ").toLowerCase().includes(q)) return false;
+    const fs = $("fs").value, fr = $("fr").value;
+    if (fs && (r.status || "submitted") !== fs) return false;
+    if (fr !== "" && (fr === "3" ? (r.round || 0) < 3 : (r.round || 0) !== +fr)) return false;
     return true;
   });
+}
+/* minutes from the first delivery to the "approved" review */
+function durMin(r) {
+  if (r.status !== "approved") return null;
+  const end = r.lastReviewedAt?.toDate?.(), h0 = (r.history || [])[0];
+  const st = h0 ? new Date(h0.at?.toDate ? h0.at.toDate() : h0.at) : r.date;
+  if (!end || !st || isNaN(st)) return null;
+  const m = Math.round((end - st) / 60000);
+  return m < 0 ? null : m;
+}
+function fmtMin(m) {
+  if (m == null) return "";
+  const d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60;
+  return d ? d + " يوم" + (h ? " و" + h + " ساعة" : "") : h ? h + " ساعة" + (mm ? " و" + mm + " دقيقة" : "") : mm + " دقيقة";
 }
 const ST = { submitted: "منتظرة المشاهدة", changes: "فيها ملاحظات", fixed: "تم التعديل", approved: "صالحة للإذاعة" };
 const ORD = ["الأولى", "الثانية", "الثالثة", "الرابعة", "الخامسة", "السادسة", "السابعة", "الثامنة", "التاسعة", "العاشرة"];
@@ -238,11 +257,13 @@ function render() {
     + names.map(n => `<tr><td><a data-u="${esc(n)}">${esc(n)}</a></td><td>${counts[n]}</td></tr>`).join("")
     + `<tr><th>الإجمالي</th><th>${base.length}</th></tr>`;
   const rows = filtered(true);
-  $("tb").innerHTML = "<tr><th>التاريخ</th><th>المستخدم</th><th>القناة</th><th>البرنامج</th><th>الصف</th><th>المادة</th><th>الحلقة</th><th>الكود</th><th>المنتج</th><th>المقدم</th><th>التيرم</th><th>التسليمات</th><th>الحالة</th><th></th></tr>"
-    + rows.map(r => `<tr><td>${esc(fmt(r.date))}</td><td>${esc(r.username)}</td><td>${esc(r.channel)}</td><td>${esc(r.programType)}</td><td>${esc(r.grade)}</td><td>${esc(r.subject)}</td><td>${esc(r.episode)}</td><td dir="ltr">${esc(r.code)}</td><td>${esc(r.producer)}</td><td>${esc(r.presenter)}</td><td>${esc(r.term)}</td><td>${esc(r.prints || 1)}</td><td>${esc(ST[r.status] || ST.submitted)}</td><td><button class="btn p" data-log="${esc(r.id)}">السجل</button> <button class="btn d" data-del="${esc(r.id)}">مسح</button></td></tr>`).join("");
-  $("sm").textContent = rows.length + " تسليم";
+  $("tb").innerHTML = "<tr><th>التاريخ</th><th>المستخدم</th><th>القناة</th><th>البرنامج</th><th>الصف</th><th>المادة</th><th>الحلقة</th><th>الكود</th><th>المنتج</th><th>المقدم</th><th>التيرم</th><th>التسليمات</th><th>الحالة</th><th>المراجعات</th><th>المدة لحد الاعتماد</th><th></th></tr>"
+    + rows.map(r => `<tr><td>${esc(fmt(r.date))}</td><td>${esc(r.username)}</td><td>${esc(r.channel)}</td><td>${esc(r.programType)}</td><td>${esc(r.grade)}</td><td>${esc(r.subject)}</td><td>${esc(r.episode)}</td><td dir="ltr">${esc(r.code)}</td><td>${esc(r.producer)}</td><td>${esc(r.presenter)}</td><td>${esc(r.term)}</td><td>${esc(r.prints || 1)}</td><td>${esc(ST[r.status] || ST.submitted)}</td><td>${esc(r.round || 0)}</td><td>${esc(fmtMin(durMin(r)))}</td><td><button class="btn p" data-log="${esc(r.id)}">السجل</button> <button class="btn d" data-del="${esc(r.id)}">مسح</button></td></tr>`).join("");
+  const ap = rows.filter(r => r.status === "approved"), ms = ap.map(durMin).filter(m => m != null);
+  $("sm").textContent = rows.length + " تسليم" + (ap.length ? " — " + ap.length + " صالحة للإذاعة، متوسط عدد المراجعات لكل حلقة: " + (ap.reduce((s, r) => s + (r.round || 0), 0) / ap.length).toFixed(1)
+    + (ms.length ? "، متوسط المدة لحد الاعتماد: " + fmtMin(Math.round(ms.reduce((s, m) => s + m, 0) / ms.length)) : "") : "");
 }
-["fm", "fu", "fq"].forEach(id => $(id).addEventListener("input", render));
+["fm", "fu", "fq", "fs", "fr"].forEach(id => $(id).addEventListener("input", render));
 $("fall").onclick = () => { $("fm").value = ""; render(); };
 $("reload").onclick = () => loadSubs().catch(err => $("sm").textContent = "خطأ: " + (err.code || err.message));
 $("sum").addEventListener("click", e => { const a = e.target.closest("a[data-u]"); if (a) { $("fu").value = a.dataset.u; render(); } });
@@ -256,9 +277,9 @@ $("tb").addEventListener("click", async e => {
 });
 $("csv").onclick = () => {
   const rows = filtered(true), q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
-  const head = ["التاريخ","المستخدم","القناة","نوع البرنامج","الصف","المادة","رقم الحلقة","الكود","المنتج","المقدم","التيرم","تاريخ الاستلام","تاريخ الإذاعة","عدد الطباعات","الحالة","عدد المشاهدات"];
+  const head = ["التاريخ","المستخدم","القناة","نوع البرنامج","الصف","المادة","رقم الحلقة","الكود","المنتج","المقدم","التيرم","تاريخ الاستلام","تاريخ الإذاعة","عدد الطباعات","الحالة","عدد المشاهدات","المدة لحد الاعتماد (دقيقة)"];
   const lines = [head.map(q).join(",")].concat(rows.map(r =>
-    [fmt(r.date), r.username, r.channel, r.programType, r.grade, r.subject, r.episode, r.code, r.producer, r.presenter, r.term, r.receivingDate, r.broadcastDate, r.prints || 1, ST[r.status] || "", r.round || 0].map(q).join(",")));
+    [fmt(r.date), r.username, r.channel, r.programType, r.grade, r.subject, r.episode, r.code, r.producer, r.presenter, r.term, r.receivingDate, r.broadcastDate, r.prints || 1, ST[r.status] || "", r.round || 0, durMin(r) ?? ""].map(q).join(",")));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
   a.download = "submissions_" + ($("fm").value || "all") + ".csv";
