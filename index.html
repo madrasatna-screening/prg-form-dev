@@ -1681,7 +1681,7 @@ onAuthStateChanged(auth, u => {
     firstLoad = true;
     if (libMode) {
       // a library account starts from an empty, locked form (clear leftovers once per tab)
-      if (!openId && !sessionStorage.getItem("prgdev_libclean")) { sessionStorage.setItem("prgdev_libclean", "1"); lsSet(LS_DRAFT, ""); location.reload(); return; }
+      if (!sessionStorage.getItem("prgdev_libclean")) { sessionStorage.setItem("prgdev_libclean", "1"); lsSet(LS_DRAFT, ""); lsSet(LS_OPEN, ""); location.reload(); return; }
       stopList = onSnapshot(query(collection(db, "submissions"), where("status", "in", ["submitted", "fixed", "changes", "approved"])), snap => {
         const before = new Set(rows.filter(isWait).map(r => r.id + ":" + r.status));
         rows = snap.docs.map(d => { const x = d.data(); return { id: d.id, ...x, date: x.ts?.toDate?.() || null, last: x.lastPrintedAt?.toDate?.() || null }; });
