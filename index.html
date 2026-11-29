@@ -1720,7 +1720,7 @@ bar.id = "openbar"; bar.hidden = true;
 tb.parentNode.insertBefore(bar, tb.nextSibling);
 function paintBar() {
   if (libMode && !openId) {
-    bar.innerHTML = '<span class="ob-t">اضغط «📋 للمشاهدة» واختار حلقة تراجعها.</span>'; bar.hidden = false; return;
+    bar.innerHTML = '<span class="ob-t">اضغط (مشاهدة) واختار حلقة تراجعها.</span>'; bar.hidden = false; return;
   }
   if (!openId || !sub) { bar.hidden = true; return; }
   const st = LABEL[sub.status] ? sub.status : "submitted";
