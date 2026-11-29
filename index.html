@@ -1713,14 +1713,7 @@ function paintPaper() {
         ab.textContent = n.libAck ? "✔ اتعتمد رد المنتج (دوس للإلغاء)" : "✔ اعتماد رد المنتج";
         bar.appendChild(ab); tr.cells[6].appendChild(bar);
       } else if (n.libAck) mk("rply ack", "✔ المشاهد اعتمد رد المنتج");
-      if (eds && (n.reply || n.libReply)) {
-        const li = document.createElement("input");
-        li.type = "text"; li.className = "libreplyin"; li.dataset.nid = n.id; li.maxLength = 300; li.value = n.libReply || "";
-        li.placeholder = "اكتب رد المشاهد (اختياري)";
-        tr.cells[6].appendChild(li);
-        if (n.libReply) mk("rply pe lib", "↩ رد المشاهد: " + n.libReply);
-        if (n.libAck) mk("rply pe ack", "✔ اتعتمد رد المنتج");
-      } else if (n.libReply) mk("rply lib", "↩ رد المشاهد: " + n.libReply);
+      undefined
     }
   });
   if (edit) {
@@ -1792,7 +1785,25 @@ tbody && tbody.addEventListener("change", async e => {
   try { await updateDoc(doc(db, "submissions", openId, "notes", ri.dataset.nid), { reply: ri.value.trim(), replyAt: serverTimestamp() }); }
   catch (err) { alert("معرفتش أحفظ الرد (" + (err.code || err.message) + "). اتأكد من النت."); }
 });
-/* keep unsaved reply text across repaints */
+/* library: extra note (for the record) typed in a separate box, outside the table */
+  tbody.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest(".libnotebtn"); if (!b || !libMode) return;
+    const nid = b.dataset.nid, n = notes.find(x => x.id === nid); if (!n) return;
+    const ov2 = document.createElement("div");
+    ov2.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:center;justify-content:center;direction:rtl";
+    ov2.innerHTML = '<div style="background:#fff;border-radius:10px;padding:16px;width:min(520px,92vw);font-family:Segoe UI,Tahoma,Arial,sans-serif"><div style="font-weight:700;margin-bottom:8px">ملاحظة إضافية (للإثبات)</div><textarea maxlength="300" rows="4" style="width:100%;box-sizing:border-box;font-size:14px;font-family:inherit;padding:8px;border:1px solid #c9a24a;border-radius:6px;direction:rtl"></textarea><div style="margin-top:10px;display:flex;gap:8px"><button type="button" class="btn primary" data-a="save">حفظ</button><button type="button" class="btn" style="background:#e3e6ea;color:#111" data-a="cancel">إلغاء</button></div></div>';
+    document.body.appendChild(ov2);
+    const ta = ov2.querySelector("textarea"); ta.value = n.libReply || ""; ta.focus();
+    ov2.addEventListener("click", async ev => {
+      const a = ev.target.dataset && ev.target.dataset.a;
+      if (a === "cancel" || ev.target === ov2) { ov2.remove(); return; }
+      if (a === "save") {
+        try { await updateDoc(doc(db, "submissions", openId, "notes", nid), { libReply: ta.value.trim(), libReplyAt: serverTimestamp() }); ov2.remove(); }
+        catch (err) { alert("مقدرتش أحفظ الملاحظة (" + (err.message || err) + ")"); }
+      }
+    });
+  });
+  /* keep unsaved reply text across repaints */
   const rdraft = {};
   document.addEventListener("input", e => { const x = e.target; if (x && x.matches && x.matches(".libreplyin,.rplyin")) rdraft[x.dataset.nid + x.className] = {v: x.value, f: true}; });
   document.addEventListener("change", e => { const x = e.target; if (x && x.matches && x.matches(".libreplyin,.rplyin")) setTimeout(() => { delete rdraft[x.dataset.nid + x.className]; }, 1500); });
