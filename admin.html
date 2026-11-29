@@ -258,7 +258,7 @@ function render() {
     + `<tr><th>الإجمالي</th><th>${base.length}</th></tr>`;
   const rows = filtered(true);
   $("tb").innerHTML = "<tr><th>التاريخ</th><th>المستخدم</th><th>القناة</th><th>البرنامج</th><th>الصف</th><th>المادة</th><th>الحلقة</th><th>الكود</th><th>المنتج</th><th>المقدم</th><th>التيرم</th><th>التسليمات</th><th>الحالة</th><th>المراجعات</th><th>المدة لحد الاعتماد</th><th></th></tr>"
-    + rows.map(r => `<tr><td dir="ltr">${esc(fmt(r.date))}</td><td>${esc(r.username)}</td><td>${esc(r.channel)}</td><td>${esc(r.programType)}</td><td>${esc(r.grade)}</td><td>${esc(r.subject)}</td><td>${esc(r.episode)}</td><td dir="ltr">${esc(r.code)}</td><td>${esc(r.producer)}</td><td>${esc(r.presenter)}</td><td>${esc(r.term)}</td><td>${esc(r.prints || 1)}</td><td>${esc(ST[r.status] || ST.submitted)}</td><td>${esc(r.round || 0)}</td><td>${esc(fmtMin(durMin(r)))}</td><td><button class="btn p" data-log="${esc(r.id)}">السجل</button> <button class="btn d" data-del="${esc(r.id)}">مسح</button></td></tr>`).join("");
+    + rows.map(r => `<tr><td dir="ltr">${esc(fmt(r.date))}</td><td>${esc(r.username)}</td><td>${esc(r.channel)}</td><td>${esc(r.programType)}</td><td>${esc(r.grade)}</td><td>${esc(r.subject)}</td><td>${esc(r.episode)}</td><td dir="ltr">${esc(r.code)}</td><td>${esc(r.producer)}</td><td>${esc(r.presenter)}</td><td>${esc(r.term)}</td><td>${esc(r.prints || 1)}</td><td>${esc(ST[r.status] || ST.submitted)}</td><td>${esc(r.round || 0)}</td><td>${esc(fmtMin(durMin(r)))}</td><td><button class="btn p" data-log="${esc(r.id)}">السجل</button> <button class="btn" data-edit="${esc(r.id)}">تعديل</button> <button class="btn d" data-del="${esc(r.id)}">مسح</button></td></tr>`).join("");
   const ap = rows.filter(r => r.status === "approved"), ms = ap.map(durMin).filter(m => m != null);
   $("sm").textContent = rows.length + " تسليم" + (ap.length ? " — " + ap.length + " صالحة للإذاعة، متوسط عدد المراجعات لكل حلقة: " + (ap.reduce((s, r) => s + (r.round || 0), 0) / ap.length).toFixed(1)
     + (ms.length ? "، متوسط المدة لحد الاعتماد: " + fmtMin(Math.round(ms.reduce((s, m) => s + m, 0) / ms.length)) : "") : "");
@@ -270,6 +270,7 @@ $("sum").addEventListener("click", e => { const a = e.target.closest("a[data-u]"
 $("tb").addEventListener("click", async e => {
   const lg = e.target.closest("[data-log]");
   if (lg) { try { await showLog(lg.dataset.log); } catch (err) { alert("معرفتش أجيب السجل: " + (err.code || err.message)); } return; }
+  const ed = e.target.closest("[data-edit]"); if (ed) { editSub(ed.dataset.edit); return; }
   const b = e.target.closest("[data-del]"); if (!b) return;
   if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "تأكيد المسح؟"; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = "مسح"; } }, 4000); return; }
   b.disabled = true; b.textContent = "جاري المسح…";
@@ -283,6 +284,37 @@ $("tb").addEventListener("click", async e => {
   }
   catch (err) { b.disabled = false; b.textContent = "مسح"; delete b.dataset.armed; $("sm").textContent = "معرفتش أمسح: " + (err.code || err.message); }
 });
+function editSub(id) {
+  const r = all.find(x => x.id === id); if (!r) return;
+  const opt = (list, cur) => { const l = list.slice(); if (cur && !l.includes(cur)) l.push(cur); return l.map(o => '<option' + (o === cur ? " selected" : "") + ">" + esc(o) + "</option>").join(""); };
+  const rd = v => /^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : "";
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99;display:flex;align-items:center;justify-content:center";
+  box.innerHTML = '<div style="background:#fff;border-radius:10px;max-width:520px;width:94vw;max-height:90vh;overflow:auto;padding:16px;direction:rtl">'
+    + '<div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:10px"><b dir="ltr">' + esc(r.code) + '</b><button class="btn" data-x="1">إغلاق</button></div>'
+    + '<div style="display:grid;gap:10px">'
+    + '<div><label>القناة</label><select id="ed_channel" style="width:100%">' + opt(["مدرستنا 1", "مدرستنا 2", "مدرستنا 3"], r.channel) + '</select></div>'
+    + '<div><label>التيرم</label><select id="ed_term" style="width:100%"><option value="">—</option>' + opt(["التيرم الأول", "التيرم الثاني", "الصيف"], r.term) + '</select></div>'
+    + '<div><label>المنتج</label><input id="ed_producer" style="width:100%" value="' + esc(r.producer) + '"></div>'
+    + '<div><label>المقدم</label><input id="ed_presenter" style="width:100%" value="' + esc(r.presenter) + '"></div>'
+    + '<div><label>تاريخ الاستلام</label><input type="date" id="ed_recv" style="width:100%" value="' + esc(rd(r.receivingDate)) + '"></div>'
+    + '<div><label>تاريخ الإذاعة</label><input type="date" id="ed_bc" style="width:100%" value="' + esc(rd(r.broadcastDate)) + '"></div>'
+    + '<div class="msg" id="ed_msg"></div>'
+    + '<button class="btn p" data-save="1">حفظ التعديل</button>'
+    + '</div></div>';
+  box.onclick = async x => {
+    if (x.target === box || x.target.dataset.x) { box.remove(); return; }
+    if (!x.target.dataset.save) return;
+    const v = k => box.querySelector("#ed_" + k).value.trim(), msg = box.querySelector("#ed_msg");
+    const nv = { channel: v("channel"), term: v("term"), producer: v("producer"), presenter: v("presenter"), receivingDate: v("recv"), broadcastDate: v("bc") };
+    const upd = Object.assign({}, nv, { editedByAdmin: serverTimestamp() });
+    if (r.form) { upd["form.channel"] = nv.channel; upd["form.term"] = nv.term; upd["form.producer"] = nv.producer; upd["form.presenter"] = nv.presenter; upd["form.recvDate"] = nv.receivingDate; upd["form.bcDate"] = nv.broadcastDate; }
+    x.target.disabled = true; msg.className = "msg"; msg.textContent = "جاري الحفظ…";
+    try { await updateDoc(doc(db, "submissions", id), upd); box.remove(); await loadSubs(); }
+    catch (err) { x.target.disabled = false; msg.className = "msg err"; msg.textContent = "معرفتش أحفظ: " + (err.code || err.message); }
+  };
+  document.body.appendChild(box);
+}
 $("csv").onclick = () => {
   const rows = filtered(true), q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
   const head = ["التاريخ","المستخدم","القناة","نوع البرنامج","الصف","المادة","رقم الحلقة","الكود","المنتج","المقدم","التيرم","تاريخ الاستلام","تاريخ الإذاعة","عدد الطباعات","الحالة","عدد المشاهدات","المدة لحد الاعتماد (دقيقة)"];
