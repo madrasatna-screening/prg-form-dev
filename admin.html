@@ -271,7 +271,8 @@ $("tb").addEventListener("click", async e => {
   const lg = e.target.closest("[data-log]");
   if (lg) { try { await showLog(lg.dataset.log); } catch (err) { alert("معرفتش أجيب السجل: " + (err.code || err.message)); } return; }
   const b = e.target.closest("[data-del]"); if (!b) return;
-  if (!confirm("تمسح التسليم ده؟")) return;
+  if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "تأكيد المسح؟"; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = "مسح"; } }, 4000); return; }
+  b.disabled = true; b.textContent = "جاري المسح…";
   try {
     const sid = b.dataset.del;
     for (const part of ["notes", "attachments"]) {
@@ -280,7 +281,7 @@ $("tb").addEventListener("click", async e => {
     }
     await deleteDoc(doc(db, "submissions", sid)); await loadSubs();
   }
-  catch (err) { alert("معرفتش أمسح: " + (err.code || err.message)); }
+  catch (err) { b.disabled = false; b.textContent = "مسح"; delete b.dataset.armed; $("sm").textContent = "معرفتش أمسح: " + (err.code || err.message); }
 });
 $("csv").onclick = () => {
   const rows = filtered(true), q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
