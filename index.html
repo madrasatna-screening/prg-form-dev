@@ -1227,6 +1227,10 @@ window.addEventListener("beforeprint", apply);
   .donewrap.on{background:#d4edda;border-color:#17602b;color:#17602b}
   .donewrap.off{opacity:.55;cursor:default}
   .donechk{width:17px;height:17px;margin:0;cursor:pointer}
+  .rplyin{display:block;width:calc(100% - 4px);margin-top:4px;padding:4px 8px;border:1px solid #9fb4d8;border-radius:6px;background:#f6f9ff;font:13px "Segoe UI",Tahoma,Arial,sans-serif;direction:rtl}
+  .rply{margin-top:4px;padding:3px 8px;background:#eaf3ff;border-right:3px solid #1f5fbf;border-radius:4px;font:600 12.5px "Segoe UI",Tahoma,Arial,sans-serif;color:#16487f;direction:rtl}
+  .rply.pe{display:none}
+  @media print{.rplyin{display:none!important} .rply.pe{display:block}}
   #sheet.pdfmode .donewrap{display:none}
   body:not(.libmode) #sheet:not(.pdfmode) .dtag{display:none}
   #sheet .gen{font-size:9pt;color:#555;font-weight:600}
@@ -1673,6 +1677,22 @@ function paintPaper() {
       lb.appendChild(cb); lb.appendChild(document.createTextNode("تم"));
       tr.cells[6].classList.add("has-done"); tr.cells[6].appendChild(lb);
     }
+    /* producer's reply to a note: typed next to "done", shown to the library */
+    {
+      const canReply = !libMode && sub && sub.status === "changes";
+      if (canReply) {
+        const ri = document.createElement("input");
+        ri.type = "text"; ri.className = "rplyin"; ri.dataset.nid = n.id; ri.maxLength = 300; ri.value = n.reply || "";
+        ri.placeholder = "اكتب ردك على الملاحظة (اختياري)، مثلًا: الجملة صحيحة بعد مراجعة الكتاب";
+        tr.cells[6].appendChild(ri);
+      }
+      if (n.reply) {
+        const rd = document.createElement("div");
+        rd.className = "rply" + (canReply ? " pe" : "");
+        rd.textContent = "↩ رد المنتج: " + n.reply;
+        tr.cells[6].appendChild(rd);
+      }
+    }
   });
   if (edit) {
     for (let i = list.length; i < tbody.rows.length; i++) {
@@ -1724,6 +1744,12 @@ tbody && tbody.addEventListener("change", async e => {
   const cb = e.target.closest(".donechk"); if (!cb || !openId) return;
   try { await updateDoc(doc(db, "submissions", openId, "notes", cb.dataset.nid), { done: cb.checked, doneAt: serverTimestamp() }); }
   catch (err) { cb.checked = !cb.checked; alert("معرفتش أحفظ العلامة (" + (err.code || err.message) + "). اتأكد من النت."); }
+});
+// producer: save the reply typed under a note
+tbody && tbody.addEventListener("change", async e => {
+  const ri = e.target.closest(".rplyin"); if (!ri || !openId) return;
+  try { await updateDoc(doc(db, "submissions", openId, "notes", ri.dataset.nid), { reply: ri.value.trim(), replyAt: serverTimestamp() }); }
+  catch (err) { alert("معرفتش أحفظ الرد (" + (err.code || err.message) + "). اتأكد من النت."); }
 });
 // library: toggle a category mark on a new row, remember the typed name
 tbody && tbody.addEventListener("click", e => {
