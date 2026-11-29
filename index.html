@@ -891,8 +891,30 @@ async function makePdf() {
     const pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
     const M = 6, maxW = 210 - 2 * M, maxH = 297 - 2 * M;
     let w = maxW, h = img.height * w / img.width;
-    if (h > maxH) { h = maxH; w = img.width * h / img.height; }
-    pdf.addImage(url, "JPEG", (210 - w) / 2, M, w, h);
+    if (h <= maxH * 1.04) {                                          // normal form: one page (shrunk a hair if needed)
+      if (h > maxH) { h = maxH; w = img.width * h / img.height; }
+      pdf.addImage(url, "JPEG", (210 - w) / 2, M, w, h);
+      return pdf.output("blob");
+    }
+    // many notes: the form is taller than one page, so cut it into pages (at row borders when possible)
+    const sr = sheet.getBoundingClientRect(), ratio = img.width / sr.width;
+    const cand = [...sheet.querySelectorAll(".notes tbody tr")].map(tr => Math.round((tr.getBoundingClientRect().bottom - sr.top) * ratio));
+    const pageH = maxH * img.width / maxW, cuts = [0];
+    let start = 0;
+    while (img.height - start > pageH + 2) {
+      const lim = start + pageH;
+      const c = cand.filter(y => y > start + pageH * 0.4 && y <= lim).pop();
+      start = c || Math.round(lim); cuts.push(start);
+    }
+    cuts.push(img.height);
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const sh = cuts[i + 1] - cuts[i];
+      const cv = document.createElement("canvas"); cv.width = img.width; cv.height = sh;
+      const cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height);
+      cx.drawImage(img, 0, cuts[i], img.width, sh, 0, 0, img.width, sh);
+      if (i) pdf.addPage();
+      pdf.addImage(cv.toDataURL("image/jpeg", 0.95), "JPEG", M, M, maxW, sh * maxW / img.width);
+    }
     return pdf.output("blob");
   } finally {
     sheet.classList.remove("pdfmode");
