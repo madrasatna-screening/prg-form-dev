@@ -258,7 +258,7 @@ function render() {
     + `<tr><th>الإجمالي</th><th>${base.length}</th></tr>`;
   const rows = filtered(true);
   $("tb").innerHTML = "<tr><th>التاريخ</th><th>المستخدم</th><th>القناة</th><th>البرنامج</th><th>الصف</th><th>المادة</th><th>الحلقة</th><th>الكود</th><th>المنتج</th><th>المقدم</th><th>التيرم</th><th>التسليمات</th><th>الحالة</th><th>المراجعات</th><th>المدة لحد الاعتماد</th><th></th></tr>"
-    + rows.map(r => `<tr><td>${esc(fmt(r.date))}</td><td>${esc(r.username)}</td><td>${esc(r.channel)}</td><td>${esc(r.programType)}</td><td>${esc(r.grade)}</td><td>${esc(r.subject)}</td><td>${esc(r.episode)}</td><td dir="ltr">${esc(r.code)}</td><td>${esc(r.producer)}</td><td>${esc(r.presenter)}</td><td>${esc(r.term)}</td><td>${esc(r.prints || 1)}</td><td>${esc(ST[r.status] || ST.submitted)}</td><td>${esc(r.round || 0)}</td><td>${esc(fmtMin(durMin(r)))}</td><td><button class="btn p" data-log="${esc(r.id)}">السجل</button> <button class="btn d" data-del="${esc(r.id)}">مسح</button></td></tr>`).join("");
+    + rows.map(r => `<tr><td dir="ltr">${esc(fmt(r.date))}</td><td>${esc(r.username)}</td><td>${esc(r.channel)}</td><td>${esc(r.programType)}</td><td>${esc(r.grade)}</td><td>${esc(r.subject)}</td><td>${esc(r.episode)}</td><td dir="ltr">${esc(r.code)}</td><td>${esc(r.producer)}</td><td>${esc(r.presenter)}</td><td>${esc(r.term)}</td><td>${esc(r.prints || 1)}</td><td>${esc(ST[r.status] || ST.submitted)}</td><td>${esc(r.round || 0)}</td><td>${esc(fmtMin(durMin(r)))}</td><td><button class="btn p" data-log="${esc(r.id)}">السجل</button> <button class="btn d" data-del="${esc(r.id)}">مسح</button></td></tr>`).join("");
   const ap = rows.filter(r => r.status === "approved"), ms = ap.map(durMin).filter(m => m != null);
   $("sm").textContent = rows.length + " تسليم" + (ap.length ? " — " + ap.length + " صالحة للإذاعة، متوسط عدد المراجعات لكل حلقة: " + (ap.reduce((s, r) => s + (r.round || 0), 0) / ap.length).toFixed(1)
     + (ms.length ? "، متوسط المدة لحد الاعتماد: " + fmtMin(Math.round(ms.reduce((s, m) => s + m, 0) / ms.length)) : "") : "");
@@ -423,7 +423,7 @@ function renderReport() {
   $("rs").innerHTML = "<tr><th>المشاهد</th><th>عدد المراجعات</th><th>عدد الحلقات المختلفة</th></tr>"
     + Object.keys(by).sort((a, b) => by[b].n - by[a].n).map(k => "<tr><td>" + esc(k) + "</td><td>" + by[k].n + "</td><td>" + by[k].eps.size + "</td></tr>").join("");
   $("rtb").innerHTML = "<tr><th>التاريخ</th><th>المشاهد</th><th>المشاهدة</th><th>النتيجة</th><th>الكود</th><th>المنتج</th><th>الصف</th><th>المادة</th><th>الحلقة</th><th>عدد الملاحظات</th></tr>"
-    + rows.map(x => "<tr><td>" + esc(fmt(x.at)) + "</td><td>" + esc(x.viewer) + "</td><td>" + esc(ORD[x.round - 1] || x.round) + "</td><td>" + RES(x.result) + "</td><td>" + esc(x.code) + "</td><td>" + esc(x.producer) + "</td><td>" + esc(x.grade) + "</td><td>" + esc(x.subject) + "</td><td>" + esc(x.episode) + "</td><td>" + x.notes + "</td></tr>").join("");
+    + rows.map(x => '<tr><td dir="ltr">' + esc(fmt(x.at)) + "</td><td>" + esc(x.viewer) + "</td><td>" + esc(ORD[x.round - 1] || x.round) + "</td><td>" + RES(x.result) + "</td><td>" + esc(x.code) + "</td><td>" + esc(x.producer) + "</td><td>" + esc(x.grade) + "</td><td>" + esc(x.subject) + "</td><td>" + esc(x.episode) + "</td><td>" + x.notes + "</td></tr>").join("");
   $("rm").textContent = rows.length + " مراجعة";
 }
 ["rv", "rf", "rto", "rr", "rq"].forEach(id => $(id).addEventListener("input", renderReport));
