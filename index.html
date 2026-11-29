@@ -1232,6 +1232,8 @@ window.addEventListener("beforeprint", apply);
   .notes td input.libreplyin,.notes td input.rplyin{display:block;box-sizing:border-box;width:calc(100% - 8px);height:auto;min-height:28px;margin:4px;padding:4px 8px;border:1px solid #c9a24a;border-radius:6px;background:#fffaf0;font:13px "Segoe UI",Tahoma,Arial,sans-serif;direction:rtl;pointer-events:auto;user-select:text;-webkit-user-select:text}
   .notes td input.rplyin{border-color:#9fb4d8;background:#f6f9ff}
   .rply.pe{display:none}
+  body.prodlock #sheet .grid,body.prodlock #sheet .dur,body.prodlock #checks{pointer-events:none}
+  body.prodlock #sheet .grid input,body.prodlock #sheet .grid select,body.prodlock #sheet .dur input{background:#f1f2f4;color:#444}
   .libbar{margin-top:4px}
   .libackbtn{border:1px solid #17602b;background:#fff;color:#17602b;border-radius:6px;padding:3px 10px;font:700 12.5px "Segoe UI",Tahoma,Arial,sans-serif;cursor:pointer}
   .libackbtn.on{background:#d4edda}
@@ -1829,7 +1831,15 @@ document.addEventListener("input", e => { if (e.target.classList && e.target.cla
 const bar = document.createElement("div");
 bar.id = "openbar"; bar.hidden = true;
 tb.parentNode.insertBefore(bar, tb.nextSibling);
+function applyProdLock() {
+  const on = !libMode && !!openId && !!sub && sub.status === "approved";
+  document.body.classList.toggle("prodlock", on);
+  document.querySelectorAll("[data-k]").forEach(el => { el.disabled = libMode || on; });
+  document.querySelectorAll("#checks .lbl").forEach(l => { l.contentEditable = on ? "false" : "true"; });
+  const sb = document.getElementById("btnSubmit"); if (sb) sb.style.display = (libMode || on) ? "none" : "";
+}
 function paintBar() {
+  applyProdLock();
   if (libMode && !openId) {
     bar.innerHTML = '<span class="ob-t">اضغط (مشاهدة) واختار حلقة تراجعها.</span>'; bar.hidden = false; return;
   }
