@@ -1234,6 +1234,16 @@ window.addEventListener("beforeprint", apply);
   body.libhome .minebox{width:auto;max-width:none;margin:0 16px;max-height:none}
   body.libhome .minebody{padding:16px 22px}
   body.libhome .minebody table{font-size:15px}
+  .mine-badge[hidden]{display:none}
+  #notifPanel{position:fixed;z-index:9400;width:350px;max-width:94vw;max-height:70vh;overflow:auto;background:#fff;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.3);direction:rtl;font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#111}
+  #notifPanel[hidden]{display:none}
+  #notifPanel header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid #e1e4e8;position:sticky;top:0;background:#fff}
+  #notifPanel header button,#notifPanel .nf-perm button{border:0;border-radius:6px;padding:5px 10px;background:#e3e6ea;cursor:pointer;font:inherit;font-size:12px}
+  #notifPanel .nf-perm{padding:8px 14px;border-bottom:1px solid #eceff2}
+  .nf-item{display:block;width:100%;text-align:right;border:0;border-bottom:1px solid #eceff2;background:#fff;padding:10px 14px;cursor:pointer;font:inherit}
+  .nf-item.new{background:#eef4ff}
+  .nf-item b{display:block;font-size:14px}
+  .nf-item small{display:block;color:#667;margin-top:3px;font-size:12px}
   body.libhome .minebody th,body.libhome .minebody td{padding:11px 14px}
   .micfloat:hover{background-color:#f1f3f4}
   .micfloat.rec{background-color:#d93025;border-color:#d93025;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffffff' d='M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z'/%3E%3C/svg%3E");animation:micp 1.2s infinite}
@@ -1330,14 +1340,84 @@ document.getElementById("mineTabs").addEventListener("click", e => {
   document.querySelectorAll("#mineTabs button").forEach(x => x.classList.toggle("on", x === b));
   renderList();
 });
-tbl.addEventListener("click", async e => {
-  const b = e.target.closest("[data-open]"); if (!b) return;
-  const r = rows.find(x => x.id === b.dataset.open); if (!r) return;
+tbl.addEventListener("click", e => { const b = e.target.closest("[data-open]"); if (b) openSub(b.dataset.open); });
+async function openSub(id) {
+  const r = rows.find(x => x.id === id); if (!r) return;
   if (!r.form) { alert("الحلقة دي اتسجلت قبل نظام المراجعة ومفيهاش نسخة كاملة من الاستمارة."); return; }
   if (!libMode && !confirm("هتفتح الحلقة دي مكان الاستمارة اللي قدامك، وأي بيانات مش محفوظة هتتمسح. تكمّل؟")) return;
   if (libMode) { let o = null; try { o = (await freshLocks(r.id))[0]; } catch (x) {} if (o) { alert(lockMsg(o)); return; } }
   lsSet(LS_DRAFT, JSON.stringify(r.form)); lsSet(LS_OPEN, r.id);
   location.reload();
+}
+
+/* ---------- notifications (bell): derived from the submissions this user can see ---------- */
+const baseTitle = document.title;
+const bell = document.createElement("button");
+bell.className = "btn"; bell.id = "btnBell"; bell.type = "button"; bell.hidden = true; bell.title = "الإشعارات";
+bell.innerHTML = '🔔<span class="mine-badge" id="bellN" hidden></span>';
+tb.insertBefore(bell, btn);
+const panel = document.createElement("div");
+panel.id = "notifPanel"; panel.hidden = true; document.body.appendChild(panel);
+let seenSet = new Set(), curEv = [], nfFirst = true, nfPrev = new Set();
+const nfKey = () => "prgdev_seen_" + (me ? me.uid : "");
+function nfLoad() { try { seenSet = new Set(JSON.parse(lsGet(nfKey()) || "[]")); } catch (e) { seenSet = new Set(); } }
+function nfSave() { lsSet(nfKey(), JSON.stringify([...seenSet].slice(-400))); }
+function nfEvents() {
+  const out = [], tms = x => x && x.toDate ? x.toDate() : (x instanceof Date ? x : null);
+  rows.forEach(r => {
+    if (libMode) {
+      if (r.status === "submitted") out.push({ r, at: r.last || r.date, text: "حلقة جديدة منتظرة المشاهدة", k: "s" });
+      else if (r.status === "fixed") out.push({ r, at: r.last || r.date, text: "الحلقة اتعدّلت وجاهزة لمشاهدة تانية", k: "f" });
+    } else {
+      const at = tms(r.lastReviewedAt);
+      if (!at || Date.now() - at.getTime() > 14 * 864e5) return;      // producers: only the last 2 weeks
+      if (r.status === "changes") out.push({ r, at, text: "حلقتك فيها ملاحظات", k: "c" });
+      else if (r.status === "approved") out.push({ r, at, text: "حلقتك صالحة للإذاعة ✅", k: "a" });
+    }
+  });
+  out.forEach(e => { e.key = e.r.id + ":" + e.k + ":" + (e.at ? e.at.getTime() : 0); });
+  return out.sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 40);
+}
+function nfRender() {
+  const canAsk = "Notification" in window && Notification.permission === "default";
+  const anyNew = curEv.some(e => !seenSet.has(e.key));
+  panel.innerHTML = '<header><b>الإشعارات</b>' + (anyNew ? '<button type="button" data-nfall>علّم الكل مقروء</button>' : "") + "</header>"
+    + (canAsk ? '<div class="nf-perm"><button type="button" data-nfperm>🔔 فعّل تنبيهات المتصفح</button></div>' : "")
+    + (curEv.length ? curEv.map(e => '<button type="button" class="nf-item' + (seenSet.has(e.key) ? "" : " new") + '" data-nfk="' + esc(e.key) + '" data-nfid="' + esc(e.r.id) + '"><b>' + esc(e.text) + "</b><small>"
+        + esc(e.r.code) + " — " + esc(libMode ? e.r.producer : (e.r.channel || "")) + " — " + esc(fmt(e.at)) + "</small></button>").join("")
+      : '<div class="mine-empty">مفيش إشعارات.</div>');
+}
+function notifRefresh() {
+  if (!me) return;
+  curEv = nfEvents();
+  const unread = curEv.filter(e => !seenSet.has(e.key)), n = document.getElementById("bellN");
+  n.textContent = unread.length; n.hidden = !unread.length;
+  document.title = (unread.length ? "(" + unread.length + ") " : "") + baseTitle;
+  if (!nfFirst && !libMode) {
+    const fresh = unread.filter(e => !nfPrev.has(e.key));
+    if (fresh.length) {
+      const msg = fresh[0].text + ": " + fresh[0].r.code + (fresh.length > 1 ? " (+" + (fresh.length - 1) + ")" : "");
+      toast("🔔 " + msg);
+      try { if ("Notification" in window && Notification.permission === "granted" && document.hidden) new Notification("استمارة PRG", { body: msg }); } catch (e) {}
+    }
+  }
+  nfPrev = new Set(curEv.map(e => e.key)); nfFirst = false;
+  if (!panel.hidden) nfRender();
+}
+function nfPlace() {
+  const rc = bell.getBoundingClientRect();
+  panel.style.top = Math.round(rc.bottom + 6) + "px";
+  panel.style.left = Math.max(8, Math.min(Math.round(rc.left), window.innerWidth - Math.min(350, window.innerWidth * 0.94) - 8)) + "px";
+}
+bell.addEventListener("click", e => { e.stopPropagation(); if (panel.hidden) { nfRender(); nfPlace(); panel.hidden = false; } else panel.hidden = true; });
+document.addEventListener("click", e => { if (!panel.hidden && !panel.contains(e.target) && !bell.contains(e.target)) panel.hidden = true; });
+window.addEventListener("resize", () => { if (!panel.hidden) nfPlace(); });
+panel.addEventListener("click", async e => {
+  if (e.target.closest("[data-nfperm]")) { try { await Notification.requestPermission(); } catch (x) {} nfRender(); return; }
+  if (e.target.closest("[data-nfall]")) { curEv.forEach(x => seenSet.add(x.key)); nfSave(); notifRefresh(); return; }
+  const it = e.target.closest("[data-nfk]"); if (!it) return;
+  seenSet.add(it.dataset.nfk); nfSave(); panel.hidden = true; notifRefresh();
+  openSub(it.dataset.nfid);
 });
 
 /* ---------- the notes table inside the paper ---------- */
@@ -1697,7 +1777,7 @@ function applyMode() {
 onAuthStateChanged(auth, u => {
   if (stopList) { stopList(); stopList = null; }
   if (stopRole) { stopRole(); stopRole = null; }
-  rows = []; ov.hidden = true; libMode = false; me = null; document.body.classList.remove("libmode"); document.body.classList.remove("libhome");
+  rows = []; ov.hidden = true; libMode = false; me = null; document.body.classList.remove("libmode"); document.body.classList.remove("libhome"); bell.hidden = true; panel.hidden = true; document.title = baseTitle;
   btn.hidden = true; setBtn(0);
   if (!u) { if (stopSub) { stopSub(); stopSub = null; } if (stopNotes) { stopNotes(); stopNotes = null; } bar.hidden = true; return; }
   if (u.email === ADMIN) return;                  // the admin has his own dashboard
@@ -1706,7 +1786,7 @@ onAuthStateChanged(auth, u => {
     const lib = a.role === "library" && a.mustChange !== true;
     const name = (a.displayName || u.email.split("@")[0]).trim();
     viewerList = Array.isArray(a.viewers) ? a.viewers : [];
-    me = { uid: u.uid, name };
+    me = { uid: u.uid, name }; nfFirst = true; nfPrev = new Set(); nfLoad(); bell.hidden = false;
     if (lib === libMode && stopList) return;
     libMode = lib; applyMode();
     if (stopList) { stopList(); stopList = null; }
@@ -1720,14 +1800,14 @@ onAuthStateChanged(auth, u => {
         const fresh = rows.filter(r => isWait(r) && !before.has(r.id + ":" + r.status));
         if (!firstLoad && fresh.length) toast("🔔 حلقة منتظرة المشاهدة: " + fresh.map(r => r.code).join("، "));
         firstLoad = false;
-        setBtn(rows.filter(isWait).length); renderList();
+        setBtn(rows.filter(isWait).length); renderList(); notifRefresh();
       }, () => {});
     } else {
       stopList = onSnapshot(query(collection(db, "submissions"), where("uid", "==", u.uid)), snap => {
         rows = snap.docs.map(d => { const x = d.data(); return { id: d.id, ...x, date: x.ts && x.ts.toDate ? x.ts.toDate() : null }; })
           .sort((a, b) => (b.date || 0) - (a.date || 0));
         setBtn(rows.filter(r => r.status === "changes").length);   // red number = deliveries waiting for his fixes
-        renderList();
+        renderList(); notifRefresh();
       }, () => {});
     }
     startOpen(u.uid);
