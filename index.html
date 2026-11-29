@@ -1196,6 +1196,19 @@ window.addEventListener("beforeprint", apply);
   #sheet td.ed-desc{padding-left:44px}
   .micfloat{position:absolute;z-index:60;width:34px;height:34px;border:1px solid #dadce0;border-radius:50%;padding:0;cursor:pointer;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%235f6368' d='M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z'/%3E%3C/svg%3E") center/21px no-repeat;box-shadow:0 1px 4px rgba(0,0,0,.35)}
   .micfloat[hidden]{display:none}
+  .micpill{position:absolute;z-index:61;height:34px;display:flex;align-items:center;gap:6px;padding:0 5px;background:#fff;border:1px solid #dadce0;border-radius:17px;box-shadow:0 1px 4px rgba(0,0,0,.35);direction:ltr}
+  .micpill[hidden]{display:none}
+  .micpill button{width:26px;height:26px;border:0;border-radius:50%;cursor:pointer;font-size:15px;line-height:26px;padding:0;font-family:inherit}
+  .micpill .pc{background:#f1f3f4;color:#5f6368}
+  .micpill .pk{background:#1a73e8;color:#fff}
+  .micpill .wave{display:flex;align-items:center;justify-content:center;gap:3px;height:22px;width:56px}
+  .micpill .wave i{display:block;width:3px;height:5px;border-radius:2px;background:#5f6368;animation:wv .9s ease-in-out infinite}
+  .micpill .wave i:nth-child(2){animation-delay:.12s}.micpill .wave i:nth-child(3){animation-delay:.24s}.micpill .wave i:nth-child(4){animation-delay:.36s}.micpill .wave i:nth-child(5){animation-delay:.48s}.micpill .wave i:nth-child(6){animation-delay:.6s}.micpill .wave i:nth-child(7){animation-delay:.72s}
+  @keyframes wv{0%,100%{height:5px}50%{height:20px}}
+  body.libhome #sheet{display:none}
+  body.libhome .mineov{position:static;inset:auto;z-index:auto;background:transparent;display:block;padding:18px 0}
+  body.libhome .mineov[hidden]{display:none}
+  body.libhome #mineClose,body.libhome #btnMineMain{display:none}
   .micfloat:hover{background-color:#f1f3f4}
   .micfloat.rec{background-color:#d93025;border-color:#d93025;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffffff' d='M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z'/%3E%3C/svg%3E");animation:micp 1.2s infinite}
   #openbar button.micbtn{width:38px;height:38px;border:1px solid #dadce0;border-radius:50%;padding:0;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%235f6368' d='M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z'/%3E%3C/svg%3E") center/22px no-repeat;box-shadow:0 1px 3px rgba(0,0,0,.25)}
@@ -1344,14 +1357,21 @@ function toggleMic() {
   const r = new SR();
   r.lang = "ar-EG"; r.continuous = true; r.interimResults = true;
   r.onresult = ev => {
+    if (r._x) return;
     let f = "", i = "";
     for (let k = 0; k < ev.results.length; k++) { const x = ev.results[k]; if (x.isFinal) f += x[0].transcript; else i += x[0].transcript; }
     setDesc(tr, (base ? base + " " : "") + (f + i).trim());
   };
   r.onerror = ev => { if (ev.error === "not-allowed" || ev.error === "service-not-allowed") alert("لازم تسمح للمتصفح باستخدام الميكروفون عشان التسجيل الصوتي يشتغل."); };
-  r.onend = () => { mb()?.classList.remove("rec"); if (rec === r) rec = null; if (!(document.activeElement && document.activeElement.closest && document.activeElement.closest("tr[data-ed]"))) fmic.hidden = true; };
-  rec = r; mb()?.classList.add("rec");
-  try { r.start(); } catch (e) { mb()?.classList.remove("rec"); rec = null; }
+  r.onend = () => {
+    if (r._x) setDesc(tr, base);
+    if (rec === r) rec = null;
+    hidePill();
+    const ae = document.activeElement;
+    if (ae && ae.closest && ae.closest("tr[data-ed]") && tr.isConnected) placeMic(tr); else fmic.hidden = true;
+  };
+  r._tr = tr; r._base = base; rec = r; fmic.hidden = true; showPill(tr);
+  try { r.start(); } catch (e) { rec = null; hidePill(); placeMic(tr); }
 }
 /* a small floating mic that appears next to the row being edited */
 const fmic = document.createElement("button");
@@ -1373,6 +1393,27 @@ tbody && tbody.addEventListener("focusout", () => setTimeout(() => {
   if (!rec && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("tr[data-ed]"))) fmic.hidden = true;
 }, 200));
 window.addEventListener("resize", () => { if (!fmic.hidden && !rec && activeRow && activeRow.isConnected) placeMic(activeRow); });
+/* recording pill: cancel | live wave | accept */
+const pill = document.createElement("div");
+pill.className = "micpill"; pill.hidden = true;
+pill.innerHTML = '<button type="button" class="pc" title="إلغاء التسجيل">✕</button><span class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><button type="button" class="pk" title="اعتماد النص">✓</button>';
+document.body.appendChild(pill);
+pill.addEventListener("mousedown", e => e.preventDefault());
+pill.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b || !rec) return;
+  if (b.classList.contains("pc")) {
+    const r = rec; r._x = true; setDesc(r._tr, r._base); rec = null; hidePill();
+    try { r.abort(); } catch (x) { try { r.stop(); } catch (y) {} }
+    if (r._tr.isConnected) placeMic(r._tr);
+  } else stopRec();
+});
+function showPill(tr) {
+  const rc = tr.cells[6].getBoundingClientRect();
+  pill.style.left = Math.round(rc.left + window.scrollX + 6) + "px";
+  pill.style.top = Math.round(rc.top + window.scrollY + rc.height / 2 - 17) + "px";
+  pill.hidden = false;
+}
+function hidePill() { pill.hidden = true; }
 function makeEditable(tr) {
   tr.setAttribute("data-ed", "1");
   tr.cells[1].innerHTML = '<input class="tcin" data-mask="mmss" placeholder="mm:ss" maxlength="6" inputmode="numeric">';
@@ -1616,13 +1657,16 @@ function applyMode() {
   document.querySelectorAll("[data-k]").forEach(el => { el.disabled = libMode; });
   ["btnSavePdf", "btnSubmit"].forEach(i => { const x = document.getElementById(i); if (x) x.style.display = libMode ? "none" : ""; });
   btn.hidden = false; setBtn(0);
+  const home = libMode && !openId;
+  document.body.classList.toggle("libhome", home);
+  if (home) { ov.hidden = false; renderList(); }
 }
 
 /* ---------- auth ---------- */
 onAuthStateChanged(auth, u => {
   if (stopList) { stopList(); stopList = null; }
   if (stopRole) { stopRole(); stopRole = null; }
-  rows = []; ov.hidden = true; libMode = false; me = null; document.body.classList.remove("libmode");
+  rows = []; ov.hidden = true; libMode = false; me = null; document.body.classList.remove("libmode"); document.body.classList.remove("libhome");
   btn.hidden = true; setBtn(0);
   if (!u) { if (stopSub) { stopSub(); stopSub = null; } if (stopNotes) { stopNotes(); stopNotes = null; } bar.hidden = true; return; }
   if (u.email === ADMIN) return;                  // the admin has his own dashboard
@@ -1659,7 +1703,7 @@ onAuthStateChanged(auth, u => {
 });
 btn.addEventListener("click", () => { renderList(); ov.hidden = false; });
 document.getElementById("mineClose").addEventListener("click", () => { ov.hidden = true; });
-ov.addEventListener("click", e => { if (e.target === ov) ov.hidden = true; });
+ov.addEventListener("click", e => { if (e.target === ov && !document.body.classList.contains("libhome")) ov.hidden = true; });
 </script>
 </body>
 </html>
