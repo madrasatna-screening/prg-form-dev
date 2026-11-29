@@ -1370,11 +1370,11 @@ const isWait = r => r.status === "submitted" || r.status === "fixed";
 
 function renderList() {
   document.getElementById("mineTitle").textContent = libMode ? "الحلقات للمشاهدة" : "تسليماتي";
-  document.getElementById("mineTabs").hidden = !libMode;
+  document.getElementById("mineTabs").hidden = false;
   let list = rows;
-  if (libMode) list = rows.filter(r => tab === "wait" ? isWait(r) : !isWait(r))
+  list = rows.filter(r => tab === "wait" ? isWait(r) : !isWait(r))
     .sort((a, b) => ((tab === "wait" ? 1 : -1) * ((a.last || a.date || 0) - (b.last || b.date || 0))));
-  if (!list.length) { tbl.innerHTML = '<div class="mine-empty">' + (libMode ? (tab === "wait" ? "مفيش حلقات منتظرة المشاهدة دلوقتي." : "لسه مفيش حلقات اتراجعت.") : "لسه ماسلّمتش أي حلقة.") + "</div>"; return; }
+  if (!list.length) { tbl.innerHTML = '<div class="mine-empty">' + (!libMode && !rows.length ? "لسه ماسلّمتش أي حلقة." : tab === "wait" ? "مفيش حلقات منتظرة المشاهدة." : "مفيش حلقات اتراجعت.") + "</div>"; return; }
   tbl.innerHTML = "<table><tr><th>التاريخ</th><th>الكود</th><th>" + (libMode ? "المنتج" : "القناة") + "</th><th>الحالة</th><th>المراجعات</th><th></th></tr>"
     + list.map(r => {
       const s = LABEL[r.status] ? r.status : "submitted";
