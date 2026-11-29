@@ -1895,7 +1895,7 @@ window.addEventListener("pagehide", () => { if (lockId) releaseLock(); });
 async function leaveOpen() { await releaseLock(); lsSet(LS_OPEN, ""); if (libMode) lsSet(LS_DRAFT, ""); location.reload(); }
 bar.addEventListener("click", e => {
   const id = e.target.id;
-  if (id === "obClose") { libMode ? leaveOpen() : closeOpen(); }
+  if (id === "obClose") { if (libMode) leaveOpen(); else { closeOpen(); document.getElementById("yesNew")?.click(); } }
   else if (id === "lbMic") toggleMic();
   else if (id === "lbAdd") {
     const nxt = [...tbody.rows].find(tr => !tr.hasAttribute("data-ed") && !tr.cells[6].textContent.trim() && !tr.cells[1].textContent.trim());
