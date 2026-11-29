@@ -272,7 +272,14 @@ $("tb").addEventListener("click", async e => {
   if (lg) { try { await showLog(lg.dataset.log); } catch (err) { alert("معرفتش أجيب السجل: " + (err.code || err.message)); } return; }
   const b = e.target.closest("[data-del]"); if (!b) return;
   if (!confirm("تمسح التسليم ده؟")) return;
-  try { await deleteDoc(doc(db, "submissions", b.dataset.del)); await loadSubs(); }
+  try {
+    const sid = b.dataset.del;
+    for (const part of ["notes", "attachments"]) {
+      const qs = await getDocs(collection(db, "submissions", sid, part));
+      await Promise.all(qs.docs.map(d => deleteDoc(d.ref)));
+    }
+    await deleteDoc(doc(db, "submissions", sid)); await loadSubs();
+  }
   catch (err) { alert("معرفتش أمسح: " + (err.code || err.message)); }
 });
 $("csv").onclick = () => {
