@@ -1229,6 +1229,8 @@ window.addEventListener("beforeprint", apply);
   .donechk{width:17px;height:17px;margin:0;cursor:pointer}
   .rplyin{display:block;width:calc(100% - 4px);margin-top:4px;padding:4px 8px;border:1px solid #9fb4d8;border-radius:6px;background:#f6f9ff;font:13px "Segoe UI",Tahoma,Arial,sans-serif;direction:rtl}
   .rply{margin-top:4px;padding:3px 8px;background:#eaf3ff;border-right:3px solid #1f5fbf;border-radius:4px;font:600 12.5px "Segoe UI",Tahoma,Arial,sans-serif;color:#16487f;direction:rtl}
+  .notes td input.libreplyin,.notes td input.rplyin{display:block;box-sizing:border-box;width:calc(100% - 8px);height:auto;min-height:28px;margin:4px;padding:4px 8px;border:1px solid #c9a24a;border-radius:6px;background:#fffaf0;font:13px "Segoe UI",Tahoma,Arial,sans-serif;direction:rtl;pointer-events:auto;user-select:text;-webkit-user-select:text}
+  .notes td input.rplyin{border-color:#9fb4d8;background:#f6f9ff}
   .rply.pe{display:none}
   .libbar{margin-top:4px}
   .libackbtn{border:1px solid #17602b;background:#fff;color:#17602b;border-radius:6px;padding:3px 10px;font:700 12.5px "Segoe UI",Tahoma,Arial,sans-serif;cursor:pointer}
@@ -1790,7 +1792,14 @@ tbody && tbody.addEventListener("change", async e => {
   try { await updateDoc(doc(db, "submissions", openId, "notes", ri.dataset.nid), { reply: ri.value.trim(), replyAt: serverTimestamp() }); }
   catch (err) { alert("معرفتش أحفظ الرد (" + (err.code || err.message) + "). اتأكد من النت."); }
 });
-// library: toggle a category mark on a new row, remember the typed name
+/* keep unsaved reply text across repaints */
+  const rdraft = {};
+  document.addEventListener("input", e => { const x = e.target; if (x && x.matches && x.matches(".libreplyin,.rplyin")) rdraft[x.dataset.nid + x.className] = {v: x.value, f: true}; });
+  document.addEventListener("change", e => { const x = e.target; if (x && x.matches && x.matches(".libreplyin,.rplyin")) setTimeout(() => { delete rdraft[x.dataset.nid + x.className]; }, 1500); });
+  new MutationObserver(() => {
+    document.querySelectorAll(".libreplyin,.rplyin").forEach(x => { const d = rdraft[x.dataset.nid + x.className]; if (d && x.value !== d.v) { x.value = d.v; if (d.f && document.activeElement === document.body) { x.focus(); try { x.setSelectionRange(d.v.length, d.v.length); } catch (_) {} } } });
+  }).observe(document.body, {childList: true, subtree: true});
+  // library: toggle a category mark on a new row, remember the typed name
 tbody && tbody.addEventListener("click", e => {
   const td = e.target.closest("td.mark"); if (!td || !libMode) return;
   if (!td.parentElement.hasAttribute("data-ed")) return;
