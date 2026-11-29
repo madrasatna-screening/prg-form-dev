@@ -1226,7 +1226,7 @@ window.addEventListener("beforeprint", apply);
 <script type="module">
 import { getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, collection, query, where, onSnapshot, doc, updateDoc, runTransaction, serverTimestamp }
+import { getFirestore, collection, query, where, onSnapshot, doc, updateDoc, runTransaction, serverTimestamp, setDoc, getDoc, getDocs, deleteDoc }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const app = getApp();
@@ -1278,11 +1278,12 @@ document.getElementById("mineTabs").addEventListener("click", e => {
   document.querySelectorAll("#mineTabs button").forEach(x => x.classList.toggle("on", x === b));
   renderList();
 });
-tbl.addEventListener("click", e => {
+tbl.addEventListener("click", async e => {
   const b = e.target.closest("[data-open]"); if (!b) return;
   const r = rows.find(x => x.id === b.dataset.open); if (!r) return;
   if (!r.form) { alert("الحلقة دي اتسجلت قبل نظام المراجعة ومفيهاش نسخة كاملة من الاستمارة."); return; }
   if (!libMode && !confirm("هتفتح الحلقة دي مكان الاستمارة اللي قدامك، وأي بيانات مش محفوظة هتتمسح. تكمّل؟")) return;
+  if (libMode) { let o = null; try { o = (await freshLocks(r.id))[0]; } catch (x) {} if (o) { alert(lockMsg(o)); return; } }
   lsSet(LS_DRAFT, JSON.stringify(r.form)); lsSet(LS_OPEN, r.id);
   location.reload();
 });
@@ -1433,7 +1434,37 @@ function paintBar() {
   bar.innerHTML = `<span class="st ${st}">${LABEL[st]}</span><span class="ob-t"><b dir="ltr">${esc(sub.code)}</b> — ${txt}</span>${extra}<button type="button" id="obClose">إغلاق الاستمارة</button>`;
   bar.hidden = false;
 }
-function leaveOpen() { lsSet(LS_OPEN, ""); if (libMode) lsSet(LS_DRAFT, ""); location.reload(); }
+/* ---------- library: one viewer per episode at a time (soft lock kept in the notes sub-collection) ---------- */
+const SID = (() => { try { let s = sessionStorage.getItem("prgdev_sid"); if (!s) { s = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem("prgdev_sid", s); } return s; } catch (e) { return Math.random().toString(36).slice(2); } })();
+const LOCK_TTL = 90000, BEAT = 25000;
+let lockId = "", beatT = null;
+const lockRef = id => doc(db, "submissions", id, "notes", "lock_" + SID);
+const lms = x => (x && x.toMillis ? x.toMillis() : Date.now());
+async function freshLocks(id) {
+  const snap = await getDocs(collection(db, "submissions", id, "notes"));
+  return snap.docs.map(d => d.data()).filter(x => x.kind === "lock" && x.sid !== SID && Date.now() - lms(x.at) < LOCK_TTL)
+    .sort((a, b) => lms(a.at) - lms(b.at));
+}
+const lockMsg = o => "الاستمارة دي مفتوحة دلوقتي وفيه مشاهد شغّال عليها" + (o && o.name ? " (" + o.name + ")" : "") + ".\nاستنّى لحد ما يخلّص، أو افتح حلقة تانية.";
+async function acquireLock(id) {
+  try {
+    let o = await freshLocks(id); if (o.length) return o[0];
+    await setDoc(lockRef(id), { kind: "lock", sid: SID, by: me.uid, name: vname || "", at: serverTimestamp() });
+    const mt = lms((await getDoc(lockRef(id))).data().at);
+    o = (await freshLocks(id)).filter(x => lms(x.at) < mt || (lms(x.at) === mt && x.sid < SID));
+    if (o.length) { await deleteDoc(lockRef(id)).catch(() => {}); return o[0]; }
+    lockId = id;
+    beatT = setInterval(() => updateDoc(lockRef(id), { at: serverTimestamp(), name: vname || "" }).catch(() => {}), BEAT);
+  } catch (e) { /* if the lock can't be written we don't block the viewer */ }
+  return null;
+}
+function releaseLock() {
+  if (beatT) clearInterval(beatT);
+  const id = lockId; lockId = ""; beatT = null;
+  return id ? deleteDoc(lockRef(id)).catch(() => {}) : Promise.resolve();
+}
+window.addEventListener("pagehide", () => { if (lockId) releaseLock(); });
+async function leaveOpen() { await releaseLock(); lsSet(LS_OPEN, ""); if (libMode) lsSet(LS_DRAFT, ""); location.reload(); }
 bar.addEventListener("click", e => {
   const id = e.target.id;
   if (id === "obClose") { libMode ? leaveOpen() : closeOpen(); }
@@ -1442,12 +1473,14 @@ bar.addEventListener("click", e => {
   else if (id === "lbSave") submitReview("changes");
 });
 function closeOpen() {
+  releaseLock();
   if (stopSub) { stopSub(); stopSub = null; } if (stopNotes) { stopNotes(); stopNotes = null; }
   openId = ""; sub = null; notes = []; chkInit = false; vmark = ""; lsSet(LS_OPEN, ""); clearPaper(); paintBar();
 }
 function startOpen(uid) {
   if (stopSub) { stopSub(); stopSub = null; } if (stopNotes) { stopNotes(); stopNotes = null; }
   if (!openId) { if (openId) closeOpen(); paintBar(); return; }
+  if (libMode) acquireLock(openId).then(o => { if (o) { alert(lockMsg(o)); lsSet(LS_OPEN, ""); lsSet(LS_DRAFT, ""); location.reload(); } });
   stopSub = onSnapshot(doc(db, "submissions", openId), s => {
     if (!s.exists() || (!libMode && s.data().uid !== uid)) { closeOpen(); return; }
     sub = { id: s.id, ...s.data() }; paintBar(); paintPaper();
