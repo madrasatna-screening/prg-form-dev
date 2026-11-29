@@ -1189,6 +1189,13 @@ window.addEventListener("beforeprint", apply);
   #sheet.pdfmode .donewrap{display:none}
   body:not(.libmode) #sheet:not(.pdfmode) .dtag{display:none}
   #sheet .gen{font-size:9pt;color:#555;font-weight:600}
+  .mic{position:absolute;left:5px;top:50%;transform:translateY(-50%);width:30px;height:30px;border:1px solid #1f5fbf;border-radius:50%;background:#e8f0fe;cursor:pointer;padding:0;font-size:15px;line-height:1}
+  .mic::before{content:"🎤"}
+  .mic.rec{background:#d9232e;border-color:#d9232e;animation:micp 1s infinite}
+  .mic.rec::before{content:"⏹";color:#fff}
+  @keyframes micp{50%{opacity:.6}}
+  #sheet td.ed-desc{padding-left:44px}
+  #sheet.pdfmode .mic{display:none}
   .dtag{font-weight:700;margin-inline-start:6px}
   .fr-acc .box.big{display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:14pt}
   .fr-scr .vl{font-size:11pt;line-height:1.5;direction:rtl}
@@ -1308,16 +1315,48 @@ function readEd() {
   });
   return out;
 }
+/* voice dictation for the Description cell (browser speech recognition, Arabic) */
+function setDesc(tr, text) {
+  const c = tr.cells[6];
+  [...c.childNodes].filter(n => n.nodeType === 3).forEach(n => n.remove());
+  c.insertBefore(document.createTextNode(text), c.firstChild);
+}
+let rec = null, recBtn = null;
+function stopRec() { if (rec) { try { rec.stop(); } catch (e) {} } }
+function toggleMic(b) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { alert("المتصفح ده مش بيدعم تحويل الصوت لكتابة. افتح الصفحة من Google Chrome أو Safari."); return; }
+  if (recBtn === b) { stopRec(); return; }
+  stopRec();
+  const tr = b.closest("tr"), cell = tr.cells[6];
+  const base = cell.textContent.trim();
+  const r = new SR();
+  r.lang = "ar-EG"; r.continuous = true; r.interimResults = true;
+  r.onresult = ev => {
+    let f = "", i = "";
+    for (let k = 0; k < ev.results.length; k++) { const x = ev.results[k]; if (x.isFinal) f += x[0].transcript; else i += x[0].transcript; }
+    setDesc(tr, (base ? base + " " : "") + (f + i).trim());
+  };
+  r.onerror = ev => { if (ev.error === "not-allowed" || ev.error === "service-not-allowed") alert("لازم تسمح للمتصفح باستخدام الميكروفون عشان التسجيل الصوتي يشتغل."); };
+  r.onend = () => { b.classList.remove("rec"); if (rec === r) { rec = null; recBtn = null; } };
+  rec = r; recBtn = b; b.classList.add("rec");
+  try { r.start(); } catch (e) { b.classList.remove("rec"); rec = null; recBtn = null; }
+}
+tbody && tbody.addEventListener("click", e => { const b = e.target.closest(".mic"); if (b) { e.preventDefault(); toggleMic(b); } });
 function makeEditable(tr) {
   tr.setAttribute("data-ed", "1");
   tr.cells[1].innerHTML = '<input class="tcin" data-mask="mmss" placeholder="mm:ss" maxlength="6" inputmode="numeric">';
   tr.cells[6].contentEditable = "true";
+  tr.cells[6].classList.add("ed-desc");
+  const mb = document.createElement("button");
+  mb.type = "button"; mb.className = "mic"; mb.contentEditable = "false"; mb.title = "سجّل الملاحظة بالصوت";
+  tr.cells[6].appendChild(mb);
 }
 function clearPaper() {
   if (!tbody) return;
   ensureRows(BASE);
   [...tbody.rows].forEach(tr => {
-    tr.cells[6].querySelector(".donewrap")?.remove(); tr.cells[6].classList.remove("has-done");
+    tr.cells[6].querySelector(".donewrap")?.remove(); tr.cells[6].classList.remove("has-done"); tr.cells[6].classList.remove("ed-desc");
     tr.removeAttribute("data-ed"); tr.cells[6].contentEditable = "false";
     tr.cells[1].textContent = ""; for (let i = 2; i <= 5; i++) tr.cells[i].textContent = ""; tr.cells[6].textContent = "";
   });
@@ -1353,7 +1392,7 @@ function paintPaper() {
     for (let i = list.length; i < tbody.rows.length; i++) {
       const tr = tbody.rows[i]; makeEditable(tr);
       const k = keep[i - list.length];
-      if (k) { tr.cells[1].querySelector("input").value = k.tc; tr.cells[6].textContent = k.text; CATS.forEach((c, j) => { tr.cells[2 + j].textContent = k.cats.includes(c) ? "✓" : ""; }); }
+      if (k) { tr.cells[1].querySelector("input").value = k.tc; setDesc(tr, k.text); CATS.forEach((c, j) => { tr.cells[2 + j].textContent = k.cats.includes(c) ? "✓" : ""; }); }
     }
   }
   const rounds = notes.filter(n => n.kind === "round").sort((a, b) => a.round - b.round);
@@ -1485,9 +1524,13 @@ function startOpen(uid) {
     if (!s.exists() || (!libMode && s.data().uid !== uid)) { closeOpen(); return; }
     sub = { id: s.id, ...s.data() }; paintBar(); paintPaper();
   }, () => closeOpen());
+  let firstNotes = true;
   stopNotes = onSnapshot(collection(db, "submissions", openId, "notes"), snap => {
-    notes = snap.docs.map(d => ({ id: d.id, ...d.data(), at: d.data().ts?.toDate?.() || null }));
-    paintPaper();
+    notes = snap.docs.filter(d => d.data().kind !== "lock").map(d => ({ id: d.id, ...d.data(), at: d.data().ts?.toDate?.() || null }));
+    // viewers' lock heartbeats also land here: don't repaint (it would cut typing and dictation) unless real notes changed
+    const real = firstNotes || snap.docChanges().some(c => c.doc.data().kind !== "lock");
+    firstNotes = false;
+    if (real) paintPaper();
   }, () => {});
 }
 document.getElementById("yesNew")?.addEventListener("click", () => closeOpen());
@@ -1495,6 +1538,7 @@ document.getElementById("yesNew")?.addEventListener("click", () => closeOpen());
 /* ---------- library: save a review ---------- */
 async function submitReview(result) {
   if (!libMode || !sub || !canEdit()) return;
+  stopRec();
   const name = (document.querySelector(".vin")?.value || "").trim();
   if (!name) { alert("اكتب اسمك تحت SCREENER في خانة المشاهدة (هو اللي هيتسجل)."); return; }
   let list = [];
