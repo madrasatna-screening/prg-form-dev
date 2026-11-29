@@ -1832,7 +1832,7 @@ const bar = document.createElement("div");
 bar.id = "openbar"; bar.hidden = true;
 tb.parentNode.insertBefore(bar, tb.nextSibling);
 function applyProdLock() {
-  const on = !libMode && !!openId && !!sub && sub.status === "approved";
+  const on = !libMode && !!openId && !!sub && sub.status !== "changes";
   document.body.classList.toggle("prodlock", on);
   document.querySelectorAll("[data-k]").forEach(el => { el.disabled = libMode || on; });
   document.querySelectorAll("#checks .lbl").forEach(l => { l.contentEditable = on ? "false" : "true"; });
