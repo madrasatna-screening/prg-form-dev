@@ -165,7 +165,7 @@
   <button class="btn danger" id="btnNew">🗒️ استمارة جديدة</button>
   <button class="btn primary" id="btnPrint" style="display:none">🖨️ طباعة</button>
   <button class="btn" id="btnSubmit" style="background:#1d7a3a">📤 تسليم للمكتبة</button>
-  <button class="btn" id="btnSavePdf" style="background:#5a6573">📄 حفظ PDF</button>
+  
 </div>
 
 <div class="sheet" id="sheet">
@@ -1913,7 +1913,7 @@ onAuthStateChanged(auth, u => {
       stopList = onSnapshot(query(collection(db, "submissions"), where("uid", "==", u.uid)), snap => {
         rows = snap.docs.map(d => { const x = d.data(); return { id: d.id, ...x, date: x.ts && x.ts.toDate ? x.ts.toDate() : null }; })
           .sort((a, b) => (b.date || 0) - (a.date || 0));
-        setBtn(rows.filter(r => r.status === "changes").length);   // red number = deliveries waiting for his fixes
+        setBtn(rows.filter(r => r.status === "changes").length);   /* red number = deliveries waiting for his fixes */ if (firstLoad) { firstLoad = false; if (!openId) { const cd = (document.querySelector('[data-k="desc1"]') || {}).value; if (cd && rows.some(r => r.code === cd)) document.getElementById("yesNew")?.click(); ov.hidden = false; } }
         renderList(); notifRefresh();
       }, () => {});
     }
