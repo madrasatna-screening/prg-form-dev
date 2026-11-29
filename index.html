@@ -1575,7 +1575,7 @@ function paintBar() {
 }
 /* ---------- library: one viewer per episode at a time (soft lock kept in the notes sub-collection) ---------- */
 const SID = (() => { try { let s = sessionStorage.getItem("prgdev_sid"); if (!s) { s = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem("prgdev_sid", s); } return s; } catch (e) { return Math.random().toString(36).slice(2); } })();
-const LOCK_TTL = 90000, BEAT = 25000;
+const LOCK_TTL = 40000, BEAT = 12000;
 let lockId = "", beatT = null;
 const lockRef = id => doc(db, "submissions", id, "notes", "lock_" + SID);
 const lms = x => (x && x.toMillis ? x.toMillis() : Date.now());
