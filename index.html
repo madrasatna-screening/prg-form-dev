@@ -1209,6 +1209,10 @@ window.addEventListener("beforeprint", apply);
   body.libhome .mineov{position:static;inset:auto;z-index:auto;background:transparent;display:block;padding:18px 0}
   body.libhome .mineov[hidden]{display:none}
   body.libhome #mineClose,body.libhome #btnMineMain{display:none}
+  body.libhome .minebox{width:auto;max-width:none;margin:0 16px;max-height:none}
+  body.libhome .minebody{padding:16px 22px}
+  body.libhome .minebody table{font-size:15px}
+  body.libhome .minebody th,body.libhome .minebody td{padding:11px 14px}
   .micfloat:hover{background-color:#f1f3f4}
   .micfloat.rec{background-color:#d93025;border-color:#d93025;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffffff' d='M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z'/%3E%3C/svg%3E");animation:micp 1.2s infinite}
   #openbar button.micbtn{width:38px;height:38px;border:1px solid #dadce0;border-radius:50%;padding:0;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%235f6368' d='M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z'/%3E%3C/svg%3E") center/22px no-repeat;box-shadow:0 1px 3px rgba(0,0,0,.25)}
@@ -1438,7 +1442,8 @@ function paintPaper() {
   const list = notes.filter(n => n.kind === "note")
     .sort((a, b) => (a.round - b.round) || ((a.at || 0) - (b.at || 0)));
   const edit = canEdit();
-  ensureRows(Math.max(BASE, list.length + (edit ? Math.max(keep.length, 4) : 0)));
+  const kLen = keep.reduce((m, k, i) => (k.tc || k.text || k.cats.length) ? i + 1 : m, 0);
+  ensureRows(Math.max(BASE, list.length + (edit ? Math.max(kLen, 4) : 0)));
   list.forEach((n, i) => {
     const tr = tbody.rows[i];
     if (n.tc) tr.cells[1].textContent = n.tc; else { tr.cells[1].innerHTML = '<span class="gen">ملاحظة عامة</span>'; }
@@ -1457,7 +1462,7 @@ function paintPaper() {
     }
   });
   if (edit) {
-    for (let i = list.length; i < Math.min(tbody.rows.length, list.length + Math.max(keep.length, 4)); i++) {
+    for (let i = list.length; i < tbody.rows.length; i++) {
       const tr = tbody.rows[i]; makeEditable(tr);
       const k = keep[i - list.length];
       if (k) { tr.cells[1].querySelector("input").value = k.tc; setDesc(tr, k.text); CATS.forEach((c, j) => { tr.cells[2 + j].textContent = k.cats.includes(c) ? "✓" : ""; }); }
