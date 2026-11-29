@@ -786,6 +786,15 @@ const timer = setTimeout(() => { load.textContent = "مش قادر أوصل لخ
 /* toolbar items shown after login */
 const bar = document.querySelector(".toolbar");
 const who = document.createElement("span"); who.className = "saved";
+const whoWrap = document.createElement("span"); whoWrap.style.cssText = "position:relative;display:inline-block";
+const whoBtn = document.createElement("button"); whoBtn.className = "btn"; whoBtn.setAttribute("dir", "ltr");
+const menu = document.createElement("div"); menu.hidden = true;
+menu.style.cssText = "position:absolute;top:calc(100% + 4px);left:0;min-width:170px;background:#1d2733;border:1px solid #3a4756;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.35);padding:4px;z-index:9800;direction:rtl";
+function mi(t, fn){ const b = document.createElement("button"); b.className = "btn"; b.textContent = t; b.style.cssText = "display:block;width:100%;text-align:right;background:transparent"; b.onclick = () => { menu.hidden = true; fn(); }; return b; }
+menu.append(mi("🔑 تغيير الباسورد", () => document.getElementById("pwBtn")?.click()), mi("تسجيل خروج", () => signOut(auth)));
+whoBtn.onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; };
+document.addEventListener("click", () => { menu.hidden = true; });
+whoWrap.append(whoBtn, menu);
 const outBtn = document.createElement("button"); outBtn.className = "btn"; outBtn.textContent = "تسجيل خروج";
 const adminLink = document.createElement("a"); adminLink.className = "btn"; adminLink.href = "admin.html"; adminLink.textContent = "لوحة الأدمن";
 outBtn.onclick = () => signOut(auth);
@@ -794,12 +803,12 @@ onAuthStateChanged(auth, u => {
   clearTimeout(timer); load.hidden = true;
   if (u) {
     ov.hidden = true;
-    who.textContent = "👤 " + u.email.split("@")[0];
-    bar.append(who);
+    whoBtn.textContent = "👤 " + u.email.split("@")[0] + " ▾";
+    bar.append(whoWrap);
     if (u.email === ADMIN) bar.append(adminLink); else adminLink.remove();
-    bar.append(outBtn);
+    /* logout lives in the user menu */
   } else {
-    who.remove(); adminLink.remove(); outBtn.remove();
+    whoWrap.remove(); menu.hidden = true; adminLink.remove();
     ov.hidden = false; form.hidden = false;
   }
 });
@@ -1005,7 +1014,7 @@ let forced = false;
 
 // toolbar button, shown while someone is signed in
 const pwBtn = document.createElement("button");
-pwBtn.className = "btn"; pwBtn.textContent = "🔑 تغيير الباسورد";
+pwBtn.className = "btn"; pwBtn.textContent = "🔑 تغيير الباسورد"; pwBtn.id = "pwBtn"; pwBtn.hidden = true;
 pwBtn.onclick = () => open(false);
 
 function open(isForced){
