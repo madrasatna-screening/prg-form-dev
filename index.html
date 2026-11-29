@@ -1230,6 +1230,13 @@ window.addEventListener("beforeprint", apply);
   .rplyin{display:block;width:calc(100% - 4px);margin-top:4px;padding:4px 8px;border:1px solid #9fb4d8;border-radius:6px;background:#f6f9ff;font:13px "Segoe UI",Tahoma,Arial,sans-serif;direction:rtl}
   .rply{margin-top:4px;padding:3px 8px;background:#eaf3ff;border-right:3px solid #1f5fbf;border-radius:4px;font:600 12.5px "Segoe UI",Tahoma,Arial,sans-serif;color:#16487f;direction:rtl}
   .rply.pe{display:none}
+  .libbar{margin-top:4px}
+  .libackbtn{border:1px solid #17602b;background:#fff;color:#17602b;border-radius:6px;padding:3px 10px;font:700 12.5px "Segoe UI",Tahoma,Arial,sans-serif;cursor:pointer}
+  .libackbtn.on{background:#d4edda}
+  .libreplyin{display:block;width:calc(100% - 4px);margin-top:4px;padding:4px 8px;border:1px solid #c9a24a;border-radius:6px;background:#fffaf0;font:13px "Segoe UI",Tahoma,Arial,sans-serif;direction:rtl}
+  .rply.lib{border-right-color:#b45309;background:#fff4e0;color:#7a4300}
+  .rply.ack{border-right-color:#17602b;background:#e3f6e8;color:#17602b}
+  @media print{.libbar{display:none!important}}
   @media print{.rplyin{display:none!important} .rply.pe{display:block}}
   #sheet.pdfmode .donewrap{display:none}
   body:not(.libmode) #sheet:not(.pdfmode) .dtag{display:none}
@@ -1693,6 +1700,26 @@ function paintPaper() {
         tr.cells[6].appendChild(rd);
       }
     }
+    /* library: accept the producer's reply or answer it; the producer sees both */
+    {
+      const eds = libMode && canEdit();
+      const mk = (cls, txt) => { const d = document.createElement("div"); d.className = cls; d.textContent = txt; tr.cells[6].appendChild(d); return d; };
+      if (eds && n.reply) {
+        const bar = document.createElement("div"); bar.className = "libbar";
+        const ab = document.createElement("button");
+        ab.type = "button"; ab.className = "libackbtn" + (n.libAck ? " on" : ""); ab.dataset.nid = n.id;
+        ab.textContent = n.libAck ? "✔ اتعتمد رد المنتج (دوس للإلغاء)" : "✔ اعتماد رد المنتج";
+        bar.appendChild(ab); tr.cells[6].appendChild(bar);
+      } else if (n.libAck) mk("rply ack", "✔ المشاهد اعتمد رد المنتج");
+      if (eds && (n.reply || n.libReply)) {
+        const li = document.createElement("input");
+        li.type = "text"; li.className = "libreplyin"; li.dataset.nid = n.id; li.maxLength = 300; li.value = n.libReply || "";
+        li.placeholder = "اكتب رد المشاهد (اختياري)";
+        tr.cells[6].appendChild(li);
+        if (n.libReply) mk("rply pe lib", "↩ رد المشاهد: " + n.libReply);
+        if (n.libAck) mk("rply pe ack", "✔ اتعتمد رد المنتج");
+      } else if (n.libReply) mk("rply lib", "↩ رد المشاهد: " + n.libReply);
+    }
   });
   if (edit) {
     for (let i = list.length; i < tbody.rows.length; i++) {
@@ -1744,6 +1771,18 @@ tbody && tbody.addEventListener("change", async e => {
   const cb = e.target.closest(".donechk"); if (!cb || !openId) return;
   try { await updateDoc(doc(db, "submissions", openId, "notes", cb.dataset.nid), { done: cb.checked, doneAt: serverTimestamp() }); }
   catch (err) { cb.checked = !cb.checked; alert("معرفتش أحفظ العلامة (" + (err.code || err.message) + "). اتأكد من النت."); }
+});
+// library: accept the producer's reply / save his own reply
+tbody && tbody.addEventListener("click", async e => {
+  const ab = e.target.closest(".libackbtn"); if (!ab || !openId) return;
+  const on = ab.classList.contains("on"); ab.disabled = true;
+  try { await updateDoc(doc(db, "submissions", openId, "notes", ab.dataset.nid), { libAck: !on, libAckAt: serverTimestamp() }); }
+  catch (err) { ab.disabled = false; alert("معرفتش أحفظ الاعتماد (" + (err.code || err.message) + "). اتأكد من النت."); }
+});
+tbody && tbody.addEventListener("change", async e => {
+  const li = e.target.closest(".libreplyin"); if (!li || !openId) return;
+  try { await updateDoc(doc(db, "submissions", openId, "notes", li.dataset.nid), { libReply: li.value.trim(), libReplyAt: serverTimestamp() }); }
+  catch (err) { alert("معرفتش أحفظ الرد (" + (err.code || err.message) + "). اتأكد من النت."); }
 });
 // producer: save the reply typed under a note
 tbody && tbody.addEventListener("change", async e => {
