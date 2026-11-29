@@ -1344,7 +1344,7 @@ function renderList() {
   tbl.innerHTML = "<table><tr><th>التاريخ</th><th>الكود</th><th>" + (libMode ? "المنتج" : "القناة") + "</th><th>الحالة</th><th>المراجعات</th><th></th></tr>"
     + list.map(r => {
       const s = LABEL[r.status] ? r.status : "submitted";
-      return `<tr><td>${esc(fmt(r.last || r.date))}</td><td class="c">${esc(r.code)}</td><td>${esc(libMode ? r.producer : r.channel)}</td>`
+      return `<tr><td dir="ltr">${esc(fmt(r.last || r.date))}</td><td class="c">${esc(r.code)}</td><td>${esc(libMode ? r.producer : r.channel)}</td>`
            + `<td><span class="st ${s}">${LABEL[s]}</span></td><td>${esc(r.round || 0)}</td>`
            + `<td><button type="button" data-open="${esc(r.id)}">${libMode && isWait(r) ? "مشاهدة" : "فتح"}</button></td></tr>`;
     }).join("") + "</table>";
@@ -1399,7 +1399,7 @@ function nfRender() {
   panel.innerHTML = '<header><b>الإشعارات</b>' + (anyNew ? '<button type="button" data-nfall>علّم الكل مقروء</button>' : "") + "</header>"
     + (canAsk ? '<div class="nf-perm"><button type="button" data-nfperm>🔔 فعّل تنبيهات المتصفح</button></div>' : "")
     + (curEv.length ? curEv.map(e => '<button type="button" class="nf-item' + (seenSet.has(e.key) ? "" : " new") + '" data-nfk="' + esc(e.key) + '" data-nfid="' + esc(e.r.id) + '"><b>' + esc(e.text) + "</b><small>"
-        + esc(e.r.code) + " — " + esc(libMode ? e.r.producer : (e.r.channel || "")) + " — " + esc(fmt(e.at)) + "</small></button>").join("")
+        + esc(e.r.code) + " — " + esc(libMode ? e.r.producer : (e.r.channel || "")) + " — " + '<bdi dir="ltr">' + esc(fmt(e.at)) + '</bdi>' + "</small></button>").join("")
       : '<div class="mine-empty">مفيش إشعارات.</div>');
 }
 function notifRefresh() {
