@@ -1713,7 +1713,14 @@ function paintPaper() {
         ab.textContent = n.libAck ? "✔ اتعتمد رد المنتج (دوس للإلغاء)" : "✔ اعتماد رد المنتج";
         bar.appendChild(ab); tr.cells[6].appendChild(bar);
       } else if (n.libAck) mk("rply ack", "✔ المشاهد اعتمد رد المنتج");
-      undefined
+      if (eds) {
+        const nb = document.createElement("button");
+        nb.type = "button"; nb.className = "libackbtn libnotebtn"; nb.dataset.nid = n.id;
+        nb.style.cssText = "border-color:#9a6b00;color:#7a5400";
+        nb.textContent = n.libReply ? "✎ تعديل الملاحظة الإضافية" : "＋ ملاحظة إضافية";
+        const nbar = document.createElement("div"); nbar.className = "libbar"; nbar.appendChild(nb); tr.cells[6].appendChild(nbar);
+        if (n.libReply) mk("rply lib", "📝 ملاحظة إضافية من المشاهد: " + n.libReply);
+      } else if (n.libReply) mk("rply lib", "📝 ملاحظة إضافية من المشاهد: " + n.libReply);
     }
   });
   if (edit) {
