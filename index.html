@@ -562,7 +562,7 @@
     t = setTimeout(()=>{
       const data = {checks};
       fields.forEach(el=> data[el.dataset.k] = el.value);
-      if(store.set(LS_DRAFT, data)) note.textContent = "✔ محفوظ تلقائيًا";
+      store.set(LS_DRAFT, data);
     }, 300);
   }
   function load(){
