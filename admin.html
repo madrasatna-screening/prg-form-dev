@@ -61,11 +61,13 @@
     <section id="tab-subs">
       <div class="card">
         <div class="row">
-          <div><label>الشهر</label><select id="fm"><option value="">الكل</option></select></div>
+          <div><label>من تاريخ</label><input type="date" id="ff"></div>
+          <div><label>إلى تاريخ</label><input type="date" id="fto"></div>
           <div><label>المستخدم</label><select id="fu"><option value="">الكل</option></select></div>
           <div><label>بحث</label><input id="fq" placeholder="كود / منتج / مقدم"></div>
           <div><label>الحالة</label><select id="fs"><option value="">الكل</option><option value="submitted">منتظرة المشاهدة</option><option value="changes">فيها ملاحظات</option><option value="fixed">تم التعديل</option><option value="approved">صالحة للإذاعة</option></select></div>
           <div><label>عدد المراجعات</label><select id="fr"><option value="">الكل</option><option value="0">من غير مراجعة</option><option value="1">مراجعة واحدة</option><option value="2">مراجعتين</option><option value="3">3 فأكتر</option></select></div>
+          <button class="btn" id="fall">كل التواريخ</button>
           <button class="btn" id="reload">تحديث</button>
           <button class="btn p" id="csv">تصدير CSV</button>
         </div>
@@ -171,6 +173,7 @@ $("out").onclick = () => signOut(auth);
 onAuthStateChanged(auth, async u => {
   if (u && u.email === ADMIN) {
     $("login").hidden = true; $("app").hidden = false;
+    if (!$("ff").value && !$("fto").value) $("ff").value = monthOf(new Date()) + "-01";   // opens on this month
     try { await loadSubs(); } catch (err) { $("sm").textContent = "مقدرتش أحمّل التسليمات: " + (err.code || err.message); }
   } else if (u) {
     $("lm").textContent = "الحساب ده مش أدمن."; await signOut(auth);
@@ -200,19 +203,15 @@ async function loadSubs() {
   const names = [...new Set(all.map(r => r.username))].sort();
   $("fu").innerHTML = '<option value="">الكل</option>' + names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
   $("fu").value = names.includes(cur) ? cur : "";
-  // month list: "الكل" + every month that has deliveries (newest first); opens on the current month the first time
-  const curM = $("fm").dataset.ready ? $("fm").value : monthOf(new Date());
-  const months = [...new Set(all.map(r => monthOf(r.date)).filter(Boolean).concat(monthOf(new Date())))].sort().reverse();
-  const mName = m => { const [y, mo] = m.split("-").map(Number); return new Date(y, mo - 1, 1).toLocaleDateString("ar-EG", { month: "long", year: "numeric" }); };
-  $("fm").innerHTML = '<option value="">الكل</option>' + months.map(m => `<option value="${m}">${esc(mName(m))}</option>`).join("");
-  $("fm").value = months.includes(curM) ? curM : "";
-  $("fm").dataset.ready = "1";
   render();
 }
 function filtered(withUser) {
-  const m = $("fm").value, u = $("fu").value, q = $("fq").value.trim().toLowerCase();
+  const u = $("fu").value, q = $("fq").value.trim().toLowerCase();
+  const from = $("ff").value ? new Date($("ff").value + "T00:00:00") : null, to = $("fto").value ? new Date($("fto").value + "T23:59:59.999") : null;
   return all.filter(r => {
-    if (m && monthOf(r.date) !== m) return false;
+    if ((from || to) && !r.date) return false;
+    if (from && r.date < from) return false;
+    if (to && r.date > to) return false;
     if (withUser && u && r.username !== u) return false;
     if (q && ![r.code, r.producer, r.presenter, r.username].join(" ").toLowerCase().includes(q)) return false;
     const fs = $("fs").value, fr = $("fr").value;
@@ -270,7 +269,8 @@ function render() {
   $("sm").textContent = rows.length + " تسليم" + (ap.length ? " — " + ap.length + " صالحة للإذاعة، متوسط عدد المراجعات لكل حلقة: " + (ap.reduce((s, r) => s + (r.round || 0), 0) / ap.length).toFixed(1)
     + (ms.length ? "، متوسط المدة لحد الاعتماد: " + fmtMin(Math.round(ms.reduce((s, m) => s + m, 0) / ms.length)) : "") : "");
 }
-["fm", "fu", "fq", "fs", "fr"].forEach(id => $(id).addEventListener("input", render));
+["ff", "fto", "fu", "fq", "fs", "fr"].forEach(id => $(id).addEventListener("input", render));
+$("fall").onclick = () => { $("ff").value = ""; $("fto").value = ""; render(); };
 $("reload").onclick = () => loadSubs().catch(err => $("sm").textContent = "خطأ: " + (err.code || err.message));
 $("sum").addEventListener("click", e => { const a = e.target.closest("a[data-u]"); if (a) { $("fu").value = a.dataset.u; render(); } });
 $("tb").addEventListener("click", async e => {
@@ -328,7 +328,7 @@ $("csv").onclick = () => {
     [fmt(r.date), r.username, r.channel, r.programType, r.grade, r.subject, r.episode, r.code, r.producer, r.presenter, r.term, r.receivingDate, r.broadcastDate, r.prints || 1, ST[r.status] || "", r.round || 0, durMin(r) ?? ""].map(q).join(",")));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
-  a.download = "submissions_" + ($("fm").value || "all") + ".csv";
+  a.download = "submissions_" + (($("ff").value || $("fto").value) ? ($("ff").value || "start") + "_to_" + ($("fto").value || "now") : "all") + ".csv";
   document.body.appendChild(a); a.click(); a.remove();
 };
 
