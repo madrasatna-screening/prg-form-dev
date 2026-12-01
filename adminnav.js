@@ -15,13 +15,17 @@ const app = getApps().length ? getApp() : initializeApp({
   appId: "1:927135609781:web:c35a1027e813c8734f5ffc"
 });
 
+/* full addresses: the shooting log is already on the live site, the other admin pages are still on the test site,
+   so the same bar works on both and always leads back */
+const SITE = "https://madrasatna-screening.github.io/";
 const PAGES = [
-  ["admin.html", "📋 التسليمات"],
-  ["dashboard.html", "📊 متابعة الحلقات"],
-  ["shoot.html", "🎬 سجل التصوير"],
-  ["index.html", "📝 الاستمارة"]
+  [SITE + "prg-form-dev/admin.html", "📋 التسليمات"],
+  [SITE + "prg-form-dev/dashboard.html", "📊 متابعة الحلقات"],
+  [SITE + "prg-form/shoot.html", "🎬 سجل التصوير"],
+  [SITE + "prg-form-dev/index.html", "📝 الاستمارة"]
 ];
-const here = (location.pathname.split("/").pop() || "index.html").toLowerCase();
+const norm = p => p.replace(/\/$/, "/index.html").toLowerCase();
+const here = norm(location.pathname);
 
 const css = document.createElement("style");
 css.textContent =
@@ -63,7 +67,7 @@ document.head.appendChild(css);
 const nav = document.createElement("nav");
 nav.className = "anav"; nav.hidden = true; nav.setAttribute("aria-label", "صفحات الأدمن");
 nav.innerHTML = PAGES.map(([f, t]) =>
-  `<a href="${f}"${f === here ? ' class="on" aria-current="page"' : ""}>${t}</a>`).join("") +
+  `<a href="${f}"${norm(new URL(f).pathname) === here ? ' class="on" aria-current="page"' : ""}>${t}</a>`).join("") +
   '<span class="me"><button type="button" id="anavMe" dir="ltr">👤 admin ▾</button>' +
   '<span class="menu" id="anavMenu" hidden><button type="button" id="anavPw">🔑 تغيير الباسورد</button>' +
   '<button type="button" id="anavOut">تسجيل خروج</button></span></span>';
