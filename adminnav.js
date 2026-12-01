@@ -1,5 +1,5 @@
 /* One navigation bar for the admin, the same on every page:
-   لوحة الأدمن · متابعة الحلقات · سجل التصوير · الاستمارة
+   لوحة الأدمن · متابعة الحلقات · سجل التصوير
    It shows only while the admin is signed in; everyone else never sees it. */
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
@@ -17,8 +17,7 @@ const app = getApps().length ? getApp() : initializeApp({
 const PAGES = [
   ["admin.html", "🛠️ لوحة الأدمن"],
   ["dashboard.html", "📊 متابعة الحلقات"],
-  ["shoot.html", "🎬 سجل التصوير"],
-  ["index.html", "📝 الاستمارة"]
+  ["shoot.html", "🎬 سجل التصوير"]
 ];
 const here = (location.pathname.split("/").pop() || "index.html").toLowerCase();
 
@@ -54,6 +53,8 @@ css.textContent =
      hide each page's own copies so they don't repeat */
   "body.is-admin #out,body.is-admin #pwBtn,body.is-admin #who," +
   "body.is-admin .toolbar a[href='admin.html'],body.is-admin .toolbar>span:has(>button[dir=ltr]){display:none!important}" +
+  /* the bar already says which page is open: drop the big page titles (and the admin page's empty title strip) */
+  "body.is-admin #app>header,body.is-admin #app>.toolbar>h1{display:none!important}" +
   "@media print{.anav{display:none!important}}";
 document.head.appendChild(css);
 
