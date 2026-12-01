@@ -62,7 +62,7 @@
   <div class="toolbar">
     <h1>متابعة الحلقات – من التصوير للإذاعة</h1>
     <button class="btn p" id="csv">⬇️ تنزيل Excel</button>
-    <button class="btn" id="wipe" hidden style="background:#a33">🗑️ مسح بيانات التجربة</button>
+    <button class="btn" id="wipe" hidden style="background:#a33">🗑️ مسح تسليمات التجربة</button>
     <button class="btn" id="out">خروج</button>
   </div>
   <div class="wrap">
@@ -222,14 +222,16 @@ const isLiveSub = id => /^[A-Za-z0-9]{28}_/.test(id);
 $("wipe").onclick = async () => {
   if (!IS_DEV) return;
   $("msg").textContent = "بحسب البيانات…";
-  let sh, sb;
-  try { [sh, sb] = await Promise.all([getDocs(collection(db, "shoots")), getDocs(collection(db, "submissions"))]); }
+  // the shooting log is live now (same database as the live site): its days are never wiped from here
+  let sb;
+  try { sb = await getDocs(collection(db, "submissions")); }
   catch (err) { $("msg").textContent = "مقدرتش أقرا البيانات: " + (err.code || err.message); return; }
   const subs = sb.docs.filter(d => !isLiveSub(d.id)), keep = sb.docs.length - subs.length;
   $("msg").textContent = "";
-  if (!confirm("هيتمسح نهائي:\n• " + sh.size + " يوم تصوير\n• " + subs.length + " تسليم من النسخة التجريبية (بملاحظاتها وصورها)\n\nتسليمات الموقع الأصلي (" + keep + ") والحسابات مش هيتلمسوا.\nالمسح ما بيترجعش. متأكد؟")) return;
+  if (!subs.length) { $("msg").textContent = "مفيش تسليمات تجربة تتمسح."; return; }
+  if (!confirm("هيتمسح نهائي:\n• " + subs.length + " تسليم من النسخة التجريبية (بملاحظاتها وصورها)\n\nأيام التصوير، وتسليمات الموقع الأصلي (" + keep + ")، والحسابات مش هيتلمسوا.\nالمسح ما بيترجعش. متأكد؟")) return;
   if ((prompt("للتأكيد اكتب كلمة: امسح") || "").trim() !== "امسح") { $("msg").textContent = "اتلغى المسح."; return; }
-  let n = 0; const total = subs.length + sh.size;
+  let n = 0; const total = subs.length;
   try {
     for (const d of subs) {
       for (const sub of ["notes", "attachments"]) {
@@ -238,7 +240,6 @@ $("wipe").onclick = async () => {
       }
       await deleteDoc(d.ref); $("msg").textContent = "جاري المسح… " + (++n) + " من " + total;
     }
-    for (const d of sh.docs) { await deleteDoc(d.ref); $("msg").textContent = "جاري المسح… " + (++n) + " من " + total; }
     $("msg").textContent = "✓ اتمسحت بيانات التجربة.";
   } catch (err) { $("msg").textContent = "المسح وقف بعد " + n + ": " + (err.code || err.message); }
 };
