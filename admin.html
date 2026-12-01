@@ -117,8 +117,7 @@
         <div class="msg">اللي تحفظه هنا بيوصل لكل الناس على طول، في استمارة التسليم وفي سجل التصوير. اكتب كل اختيار في سطر لوحده.</div>
         <div class="row" style="align-items:flex-start;margin-top:8px">
           <div style="flex:1 1 280px"><label>المخرجين (سجل التصوير)</label><textarea id="lsDir" rows="8"></textarea></div>
-          <div style="flex:1 1 280px"><label>منتجين التصوير (سجل التصوير)</label><textarea id="lsSp" rows="8"></textarea>
-            <div class="msg">اكتب الاسم بالعربي زي ما هو مكتوب في حساب منتج التصوير (الاسم بالعربي في تبويب المستخدمين)، عشان اسمه يتختار لوحده في الحلقات.</div></div>
+          <div style="flex:1 1 280px"><div class="msg" style="margin-top:22px">منتجين التصوير مش محتاجين قايمة: كل منتج اسمه بيتكتب لوحده من حسابه. ولو عايز تضيف منتج تصوير، اعمله حساب بدور «منتج تصوير» من تبويب المستخدمين.</div></div>
         </div>
         <div class="row" style="align-items:flex-start;margin-top:8px">
           <div style="flex:1 1 280px"><label>المقدمين</label><textarea id="lsPres" rows="16"></textarea></div>
@@ -525,7 +524,6 @@ $("vt").addEventListener("click", async e => {
    kept in settings/lists; the delivery form and the shooting log read them after login */
 const DEF_PRES = ["عمر عادل", "عبدالغني محمد", "سارة مدحت", "ايلاريا عاطف", "رضا سعيد", "ادوارد ايميل", "دينا توفيق", "سامي عبد الله", "خلود اشرف", "غاده رمضان", "احمد طارق", "منار مجدي", "ندى الصفتي", "داليا محمد", "محمد صبحي", "عبد الغني عاشور", "محمد مختار"];
 const DEF_DIR = ["محمد فتوح", "أيمن شاهين", "محمد طه", "عماد عبد الحميد"];
-const DEF_SP = ["أحمد طه", "محمد العيسوي", "كريم عبد ربه", "مصطفي حاتم"];
 const DEF_PT = ["دروس المنهج", "النماذج الاسترشادية", "دليل المعلم | Daleel", "أذاكر لأولادي ازاي | Azaker"];
 const lsmsg = (t, ok) => { $("lsm").textContent = t; $("lsm").className = "msg " + (ok ? "ok" : "err"); };
 const lsLines = id => [...new Set($(id).value.split("\n").map(s => s.trim().replace(/\s+/g, " ")).filter(Boolean))];
@@ -539,18 +537,17 @@ async function loadLists() {
     $("lsPres").value = pick(x.presenters, local.presenters, DEF_PRES).join("\n");
     $("lsPt").value = pick(x.ptypes, local.ptypes, DEF_PT).join("\n");
     $("lsDir").value = pick(x.directors, null, DEF_DIR).join("\n");
-    $("lsSp").value = pick(x.shootProducers, null, DEF_SP).join("\n");
     if (!s.exists()) lsmsg("القوائم لسه ما اتحفظتش هنا. راجعها ودوس «حفظ القوائم» عشان توصل للكل.", false);
   } catch (err) { lsmsg("خطأ: " + (err.code || err.message), false); }
 }
 $("lsSave").onclick = async () => {
-  const presenters = lsLines("lsPres"), ptypes = lsLines("lsPt"), directors = lsLines("lsDir"), shootProducers = lsLines("lsSp");
-  if (!presenters.length || !ptypes.length || !directors.length || !shootProducers.length) return lsmsg("القايمة مينفعش تبقى فاضية.", false);
+  const presenters = lsLines("lsPres"), ptypes = lsLines("lsPt"), directors = lsLines("lsDir");
+  if (!presenters.length || !ptypes.length || !directors.length) return lsmsg("القايمة مينفعش تبقى فاضية.", false);
   $("lsSave").disabled = true; lsmsg("جاري الحفظ…", true);
   try {
-    await setDoc(doc(db, "settings", "lists"), { presenters, ptypes, directors, shootProducers, updatedAt: serverTimestamp() });
+    await setDoc(doc(db, "settings", "lists"), { presenters, ptypes, directors, updatedAt: serverTimestamp() });
     $("lsPres").value = presenters.join("\n"); $("lsPt").value = ptypes.join("\n");
-    $("lsDir").value = directors.join("\n"); $("lsSp").value = shootProducers.join("\n");
+    $("lsDir").value = directors.join("\n");
     lsmsg("✓ اتحفظت. هتظهر للناس أول ما يفتحوا الاستمارة أو سجل التصوير.", true);
   } catch (err) {
     lsmsg(err.code === "permission-denied" ? "مش مسموح بالحفظ: محتاج تحدّث قواعد Firestore الأول." : "معرفتش أحفظ: " + (err.code || err.message), false);
