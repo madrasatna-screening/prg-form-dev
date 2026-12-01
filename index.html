@@ -1440,7 +1440,7 @@ window.addEventListener("beforeprint", apply);
         <button type="button" data-tab="done">اتراجعت</button>
       </div>
       <div class="mine-legend">
-        <span class="st submitted">منتظرة المشاهدة</span>
+        <span class="st submitted">تم التسليم</span>
         <span class="st changes">فيه ملاحظات</span>
         <span class="st fixed">تم التعديل</span>
         <span class="st approved">صالحة للإذاعة</span>
@@ -1462,7 +1462,7 @@ const ADMIN = "admin@prg.local";
 const LS_DRAFT = "prgdev_draft_v1", LS_OPEN = "prgdev_open";
 const CATS = ["Audio", "Video", "Content", "Graphic"];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const LABEL = { submitted: "منتظرة المشاهدة", changes: "فيه ملاحظات", fixed: "تم التعديل", approved: "صالحة للإذاعة" };
+const LABEL = { submitted: "تم التسليم", changes: "فيه ملاحظات", fixed: "تم التعديل", approved: "صالحة للإذاعة" };
 const fmt = d => d ? d.toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "";
 const fmtD = d => d ? d.toLocaleDateString("en-GB") : "";
 const lsGet = k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
