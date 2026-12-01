@@ -49,6 +49,9 @@
   .badge{display:inline-block;margin-right:6px;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;background:#6b2fb3;color:#fff}
   .del{border:0;background:transparent;color:#a33;font-size:18px;cursor:pointer;min-width:36px;min-height:36px}
   .notes{padding:12px 14px}
+  .loglist{margin:0;padding:10px 30px 12px 14px;font-size:13px;line-height:1.7}
+  .loglist li{margin-bottom:8px}
+  .loglist .ch{color:#4a5562;font-size:12.5px}
   .notes textarea{width:100%;resize:vertical}
   #login{max-width:340px;margin:12vh auto;background:#fff;padding:22px;border-radius:12px}
   #login input{width:100%;margin-bottom:10px;padding:10px}
@@ -125,6 +128,11 @@
           <textarea id="fNotes" rows="3" placeholder="أي حاجة حصلت في التصوير: تأخير، إعادة مشهد، عطل…"></textarea>
         </label>
       </section>
+
+      <section class="card" id="logCard" hidden>
+        <div class="bar"><h2>سجل التعديلات</h2></div>
+        <ol class="loglist" id="logList"></ol>
+      </section>
     </main>
   </div>
 </div>
@@ -150,7 +158,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, collection, onSnapshot, doc, getDoc, setDoc, updateDoc, serverTimestamp }
+import { getFirestore, collection, onSnapshot, doc, getDoc, setDoc, updateDoc, serverTimestamp, arrayUnion }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -305,7 +313,31 @@ function renderWarn() {
   $("warn").innerHTML = r.length ? "<b>⚠️ حلقات اتصورت قبل كده، وهتتسجّل كـ «إعادة» بكود جديد (المنتج يسلّمها بالكود الجديد):</b><br>" +
     r.map(e => `<span class="code">${esc(codeOf(e))}</span> اتصورت في ${esc(e.retakeOf)} ← الكود الجديد <span class="code">${esc(finalCode(e))}</span>`).join("<br>") : "";
 }
-function render() { renderSide(); renderHead(); renderEps(); }
+/* every save of the day, newest first */
+function renderLog() {
+  const s = curId && shoots[curId], log = (s && s.log) || [];
+  $("logCard").hidden = !log.length;
+  $("logList").innerHTML = log.slice().reverse().map(x =>
+    `<li><b>${esc(x.by)}</b> · ${esc(new Date(x.at).toLocaleString("ar-EG", { day: "numeric", month: "numeric", hour: "numeric", minute: "2-digit" }))} — ${esc(x.what)}`
+    + ((x.changes || []).length ? `<div class="ch">${x.changes.map(esc).join("<br>")}</div>` : "") + "</li>").join("");
+}
+/* what changed between the saved episodes and the ones being saved now */
+function diffEps(before, after) {
+  const ch = [], key = e => e.baseCode || e.code;
+  const B = new Map((before || []).map(e => [key(e), e])), A = new Map(after.map(e => [key(e), e]));
+  A.forEach((e, k) => {
+    const b = B.get(k);
+    if (!b) { ch.push("➕ اتضافت " + e.code + (e.presenter ? " (" + e.presenter + ")" : "")); return; }
+    const f = [["presenter", "المقدم"], ["director", "المخرج"], ["producer", "المنتج"]]
+      .filter(([x]) => (b[x] || "") !== (e[x] || "")).map(([x, n]) => n + ": " + (b[x] || "—") + " ← " + (e[x] || "—"));
+    if (b.code !== e.code) f.unshift("الكود: " + b.code + " ← " + e.code);
+    if (f.length) ch.push("✏️ " + e.code + " — " + f.join("، "));
+  });
+  B.forEach((e, k) => { if (!A.has(k)) ch.push("➖ اتشالت " + e.code); });
+  return ch;
+}
+const dmyS = ymd => ymd ? ymd.split("-").reverse().join("/") : "—";
+function render() { renderSide(); renderHead(); renderEps(); renderLog(); }
 
 /* ---------- editing ---------- */
 const touch = () => { dirty = true; $("mState").textContent = "فيه تعديلات لسه ما اتحفظتش"; };
@@ -375,13 +407,18 @@ $("save").onclick = async () => {
                          presenter: e.presenter, director: e.director, producer: e.producer, retake: !!e.retake, retakeOf: e.retakeOf || "" })),
     lastBy: me.name, lastByUid: me.uid, lastAt: serverTimestamp()
   };
+  const prev = curId ? shoots[curId] : null, changes = prev ? diffEps(prev.eps, data.eps) : [];
+  if (prev && (prev.date || "") !== m.date) changes.unshift("📅 التاريخ: " + dmyS(prev.date) + " ← " + dmyS(m.date));
+  if (prev && (prev.notes || "") !== (m.notes || "")) changes.push("📝 اتعدّلت ملاحظات اليوم");
+  const entry = { by: me.name, uid: me.uid, at: Date.now(), changes: changes.slice(0, 80),
+    what: !prev ? "أنشأ اليوم (" + data.eps.length + " حلقات)" : changes.length ? "عدّل اليوم" : "حفظ من غير تغيير" };
   $("save").disabled = true; $("save").textContent = "⏳ جاري الحفظ…";
   try {
     if (!curId) {
       if ((await getDoc(doc(db, "shoots", id))).exists()) { alert("استوديو " + m.studio + " · Day" + pad(m.day) + " اتسجّل قبل كده. افتحه من «أيام التصوير» وكمّل عليه."); return; }
-      await setDoc(doc(db, "shoots", id), { ...data, createdBy: me.name, createdByUid: me.uid, createdAt: serverTimestamp() });
+      await setDoc(doc(db, "shoots", id), { ...data, log: [entry], createdBy: me.name, createdByUid: me.uid, createdAt: serverTimestamp() });
     } else {
-      await updateDoc(doc(db, "shoots", id), data);
+      await updateDoc(doc(db, "shoots", id), { ...data, log: arrayUnion(entry) });
     }
     curId = id; dirty = false; tab = m.studio;
     model.eps = data.eps.map(e => ({ ...e, savedBase: e.baseCode }));
@@ -412,7 +449,7 @@ onAuthStateChanged(auth, async u => {
     catch (e) { $("lm").textContent = "الحساب ده مش مفعّل. كلّم الأدمن."; await signOut(auth); return; }
     if (a.role !== "shoot") { location.replace("index.html"); return; }
   }
-  readOnly = u.email === ADMIN;
+  readOnly = false;                       // the admin can add and edit days too
   document.body.classList.toggle("ro", readOnly);
   me = { uid: u.uid, name: u.email === ADMIN ? "الأدمن" : (a.displayName || u.email.split("@")[0]).trim() };
   $("who").textContent = me.name + (readOnly ? " (عرض بس)" : "");
