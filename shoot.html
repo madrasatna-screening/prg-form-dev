@@ -318,6 +318,8 @@ $("fNotes").oninput = () => { model.notes = $("fNotes").value; touch(); };
 $("eps").addEventListener("change", e => {
   const el = e.target.closest("[data-f]"); if (!el) return;
   const i = +el.closest("tr").dataset.i, ep = model.eps[i];
+  if (el.dataset.f === "presenter" && !el.value.trim() && el.dataset.prev) el.value = el.dataset.prev;   // left empty: keep the old name
+  if (el.value.trim() === (ep[el.dataset.f] || "")) return;                                              // nothing really changed
   ep[el.dataset.f] = el.value.trim();
   if (el.dataset.f === "ptype") { const t = PTYPES.find(p => p.name === ep.ptype); if (!t.extra && NMOZG_SUBJECTS.includes(ep.subject)) ep.subject = ""; }
   markRetake(ep);
@@ -329,6 +331,16 @@ $("eps").addEventListener("click", e => {
   if (codeOf(ep) && !confirm("تمسح الحلقة " + codeOf(ep) + " من اليوم ده؟")) return;
   model.eps.splice(i, 1); if (!model.eps.length) model.eps.push(blankEp());
   touch(); renderEps();
+});
+/* presenter box: empty it on focus so the list shows every name (a filled box filters the list down to its own name) */
+$("eps").addEventListener("focusin", e => {
+  const el = e.target.closest('[data-f="presenter"]'); if (!el || el.disabled) return;
+  el.dataset.prev = el.value; el.placeholder = el.value; el.value = "";
+});
+$("eps").addEventListener("focusout", e => {
+  const el = e.target.closest('[data-f="presenter"]'); if (!el) return;
+  if (!el.value.trim()) el.value = el.dataset.prev || "";
+  el.placeholder = "";
 });
 $("addEp").onclick = () => {
   const last = model.eps[model.eps.length - 1], n = blankEp();
