@@ -1462,6 +1462,12 @@ const ADMIN = "admin@prg.local";
 const LS_DRAFT = "prgdev_draft_v1", LS_OPEN = "prgdev_open";
 const CATS = ["Audio", "Video", "Content", "Graphic"];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+/* the library receives the episodes, so its page title says so */
+function setTitleFor(lib) {
+  const h = document.querySelector(".toolbar h1"); if (!h) return;
+  if (!h.dataset.orig) h.dataset.orig = h.textContent;
+  h.textContent = lib ? "استمارة استلام الحلقات – PRG Screening Report" : h.dataset.orig;
+}
 const LABEL = { submitted: "تم التسليم", changes: "فيه ملاحظات", fixed: "تم التعديل", approved: "صالحة للإذاعة" };
 const fmt = d => d ? d.toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "";
 const fmtD = d => d ? d.toLocaleDateString("en-GB") : "";
@@ -1956,7 +1962,7 @@ function applyProdLock() {
 function paintBar() {
   applyProdLock();
   if (libMode && !openId) {
-    bar.innerHTML = '<span class="ob-t">اضغط (مشاهدة) واختار حلقة تراجعها.</span>'; bar.hidden = false; return;
+    bar.innerHTML = '<span class="ob-t">اختار حلقة من القايمة ودوس (مشاهدة)</span>'; bar.hidden = false; return;
   }
   if (!openId || !sub) { bar.hidden = true; return; }
   const st = LABEL[sub.status] ? sub.status : "submitted";
@@ -2099,6 +2105,7 @@ async function submitReview(result) {
 /* ---------- modes ---------- */
 function applyMode() {
   document.body.classList.toggle("libmode", libMode);
+  setTitleFor(libMode);
   document.querySelectorAll("[data-k]").forEach(el => { el.disabled = libMode; });
   ["btnSavePdf", "btnSubmit"].forEach(i => { const x = document.getElementById(i); if (x) x.style.display = libMode ? "none" : ""; });
   btn.hidden = false; setBtn(0);
@@ -2111,7 +2118,7 @@ function applyMode() {
 onAuthStateChanged(auth, u => {
   if (stopList) { stopList(); stopList = null; }
   if (stopRole) { stopRole(); stopRole = null; }
-  rows = []; ov.hidden = true; libMode = false; me = null; document.body.classList.remove("libmode"); document.body.classList.remove("libhome"); bell.hidden = true; panel.hidden = true; document.title = baseTitle;
+  rows = []; ov.hidden = true; libMode = false; me = null; document.body.classList.remove("libmode"); setTitleFor(false); document.body.classList.remove("libhome"); bell.hidden = true; panel.hidden = true; document.title = baseTitle;
   btn.hidden = true; setBtn(0);
   if (!u) { if (stopSub) { stopSub(); stopSub = null; } if (stopNotes) { stopNotes(); stopNotes = null; } bar.hidden = true; return; }
   if (u.email === ADMIN) return;                  // the admin has his own dashboard
