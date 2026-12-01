@@ -231,7 +231,7 @@ function startSubs() {
 async function loadSubs() { startSubs(); await subsReady; }
 
 /* opened from "متابعة الحلقات" with ?code=…: show that episode and its history */
-const LINK_CODE = new URLSearchParams(location.search).get("code");
+const LINK_CODE = new URLSearchParams(location.search).get("code"), LINK_TERM = new URLSearchParams(location.search).get("term");
 let linkDone = false;
 function openFromLink() {
   if (!LINK_CODE || linkDone) return;
@@ -239,7 +239,8 @@ function openFromLink() {
   history.replaceState(null, "", location.pathname);
   $("ff").value = ""; $("fto").value = ""; $("fu").value = ""; $("fs").value = ""; $("fr").value = ""; $("fq").value = LINK_CODE;
   render();
-  const hit = all.find(r => r.code === LINK_CODE);
+  // the same code can exist in more than one term: open the one of that term
+  const hit = all.find(r => r.code === LINK_CODE && (!LINK_TERM || (r.term || "التيرم الأول") === LINK_TERM)) || all.find(r => r.code === LINK_CODE);
   if (hit) showLog(hit.id).catch(() => {});
 }
 function filtered(withUser) {
