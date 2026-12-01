@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🧪 تجريبي – متابعة الحلقات</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",Tahoma,Arial,"Noto Sans Arabic",sans-serif;background:#e6e8eb;color:#111}
+  .devbar{background:#b45309;color:#fff;text-align:center;font:600 13px "Segoe UI",Tahoma,Arial,sans-serif;padding:5px}
+  .toolbar{position:sticky;top:0;z-index:10;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 16px;background:#1d2733;color:#fff}
+  .toolbar h1{font-size:17px;margin:0 0 0 auto;font-weight:600}
+  .btn{border:0;border-radius:6px;padding:9px 14px;min-height:40px;font:inherit;font-size:14px;cursor:pointer;background:#3a4756;color:#fff;text-decoration:none;display:inline-flex;align-items:center}
+  .btn.p{background:#1f5fbf}
+  .wrap{max-width:1320px;margin:0 auto;padding:18px 16px;display:flex;flex-direction:column;gap:14px}
+  .cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+  @media (max-width:900px){.cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  .cards button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:84px;padding:12px 14px;border-radius:10px;font:inherit;text-align:right;cursor:pointer;border:1px solid #cfd3d8}
+  .cards button.on{border:2px solid #1f5fbf;box-shadow:0 0 0 2px #cfe0f7}
+  .cards .n{font-size:30px;font-weight:700;font-family:Consolas,Menlo,monospace}
+  .cards .l{font-size:13px;font-weight:600}
+  .filters{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:#fff;border-radius:10px;padding:10px 12px;box-shadow:0 1px 6px rgba(0,0,0,.08)}
+  .filters label{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+  input,select{font:inherit;font-size:14px;border:1px solid #9aa4b0;border-radius:4px;padding:6px 8px;background:#fff;min-height:36px;min-width:0}
+  .card{background:#fff;border-radius:10px;box-shadow:0 1px 6px rgba(0,0,0,.08);overflow:hidden}
+  .card .bar{padding:12px 14px;border-bottom:1px solid #dde1e6;background:#f4f5f6;font-size:14px;font-weight:700}
+  .scroll{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px;min-width:1100px}
+  th{background:#eef0f2;text-align:right;padding:8px 10px}
+  td{padding:8px 10px;border-top:1px solid #e3e6ea;white-space:nowrap}
+  tr.late td{background:#fde8e6}
+  tr.late td:first-child{box-shadow:inset -4px 0 0 #b3261e}
+  .code{font-family:Consolas,Menlo,monospace;direction:ltr;unicode-bidi:isolate}
+  .badge{display:inline-block;margin-right:6px;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;background:#6b2fb3;color:#fff}
+  .chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600}
+  .s-none{background:#eef0f2;color:#3a4552} .s-wait{background:#fdf1d6;color:#7a4a00}
+  .s-changes{background:#fbe3e1;color:#8f1f17} .s-ok{background:#ddf1e2;color:#14592a}
+  .age.late{color:#8f1f17;font-weight:700}
+  .msg{font-size:13px;color:#4a5562}
+  #login{max-width:340px;margin:12vh auto;background:#fff;padding:22px;border-radius:12px}
+  #login input{width:100%;margin-bottom:10px;padding:10px}
+  .err{color:#b00020;font-size:13px;min-height:18px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="devbar">🧪 نسخة تجريبية — للتطوير فقط، مش للاستخدام الفعلي</div>
+
+<div id="login">
+  <h2 style="margin-top:0;text-align:center">متابعة الحلقات – دخول الأدمن</h2>
+  <form id="lf">
+    <input id="lu" placeholder="اسم المستخدم" dir="ltr" value="admin" autocapitalize="none">
+    <input id="lp" type="password" placeholder="الباسورد" dir="ltr" autocomplete="current-password">
+    <div class="err" id="lm"></div>
+    <button class="btn p" style="width:100%;justify-content:center" type="submit">دخول</button>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <div class="toolbar">
+    <h1>متابعة الحلقات – من التصوير للإذاعة</h1>
+    <a class="btn" href="admin.html">لوحة الأدمن</a>
+    <a class="btn" href="shoot.html">سجل التصوير</a>
+    <button class="btn" id="reload">تحديث</button>
+    <button class="btn p" id="csv">⬇️ تنزيل Excel</button>
+    <button class="btn" id="out">خروج</button>
+  </div>
+  <div class="wrap">
+    <div class="cards" id="cards"></div>
+    <div class="filters">
+      <label>الاستوديو<select id="fStudio"><option value="">الكل</option><option value="1">استوديو 1</option><option value="2">استوديو 2</option><option value="3">استوديو 3</option></select></label>
+      <label>القناة<select id="fChannel"><option value="">الكل</option><option>مدرستنا 1</option><option>مدرستنا 2</option><option>مدرستنا 3</option></select></label>
+      <label>من<input type="date" id="fFrom"></label>
+      <label>لحد<input type="date" id="fTo"></label>
+      <label style="flex:1 1 220px">بحث<input type="search" id="fQ" placeholder="كود، مقدم، مخرج، منتج…" style="flex:1"></label>
+      <span class="msg" id="msg"></span>
+    </div>
+    <section class="card">
+      <div class="bar" id="title"></div>
+      <div class="scroll"><table>
+        <thead><tr><th>الكود</th><th>التصوير</th><th>القناة</th><th>المقدم</th><th>المخرج</th><th>منتج التصوير</th><th>التسليم</th><th>المشاهد</th><th>الحالة</th><th>من التصوير</th></tr></thead>
+        <tbody id="tb"></tbody>
+      </table></div>
+    </section>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBR-MeJoQ1MAIATbB9rW5ut14VXjixpM_c",
+  authDomain: "prg-screening.firebaseapp.com",
+  projectId: "prg-screening",
+  storageBucket: "prg-screening.firebasestorage.app",
+  messagingSenderId: "927135609781",
+  appId: "1:927135609781:web:c35a1027e813c8734f5ffc"
+};
+const ADMIN = "admin@prg.local", LATE_DAYS = 4;
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app), db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad = n => String(n).padStart(2, "0");
+const ST = { none: "اتصورت · لسه ماتسلّمتش", wait: "منتظرة المشاهدة", changes: "فيها ملاحظات", ok: "صالحة للإذاعة" };
+const CARDS = [["all", "كل الحلقات"], ["late", "متأخرة " + LATE_DAYS + " أيام أو أكتر"], ["none", "اتصورت ولسه ماتسلّمتش"], ["wait", "منتظرة المشاهدة"], ["changes", "فيها ملاحظات"], ["ok", "صالحة للإذاعة"]];
+const CARD_COLORS = { all: ["#fff", "#1d2733"], late: ["#b3261e", "#fff"], none: ["#eef0f2", "#3a4552"], wait: ["#fdf1d6", "#7a4a00"], changes: ["#fbe3e1", "#8f1f17"], ok: ["#ddf1e2", "#14592a"] };
+let rows = [], pick = "all";
+
+function daysSince(ymd) {
+  if (!ymd) return 0;
+  const [y, m, d] = ymd.split("-").map(Number), now = new Date();
+  return Math.max(0, Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(y, m - 1, d)) / 864e5));
+}
+const ageText = n => n === 0 ? "النهارده" : n === 1 ? "يوم" : n === 2 ? "يومين" : n + " أيام";
+const dmy = ymd => ymd ? ymd.split("-").reverse().join("/") : "";
+const dShort = d => d ? d.getDate() + "/" + (d.getMonth() + 1) : "";
+
+async function load() {
+  $("msg").textContent = "جاري التحميل…";
+  const [sh, sb] = await Promise.all([getDocs(collection(db, "shoots")), getDocs(collection(db, "submissions"))]);
+  // one delivery per code: prefer the one that has a review status (the newer workflow)
+  const subs = {};
+  sb.docs.forEach(d => {
+    const x = d.data(); if (!x.code) return;
+    const prev = subs[x.code];
+    if (!prev || (!prev.status && x.status)) subs[x.code] = x;
+  });
+  rows = [];
+  sh.docs.forEach(d => {
+    const s = d.data();
+    (s.eps || []).forEach(e => {
+      const sub = subs[e.code];
+      const st = !sub ? "none" : sub.status === "approved" ? "ok" : sub.status === "changes" ? "changes" : "wait";
+      const days = daysSince(s.date);
+      rows.push({
+        code: e.code, retake: !!e.retake, studio: s.studio, day: s.day, date: s.date || "", channel: s.channel || "",
+        presenter: e.presenter || "", director: e.director || "", producer: e.producer || "",
+        delivered: sub && sub.ts?.toDate ? sub.ts.toDate() : null, viewer: sub?.lastReviewerName || "",
+        st, days, late: st === "none" && days >= LATE_DAYS
+      });
+    });
+  });
+  rows.sort((a, b) => (b.date.localeCompare(a.date)) || (a.studio - b.studio) || (a.day - b.day));
+  $("msg").textContent = "";
+  render();
+}
+
+function filtered() {
+  const st = $("fStudio").value, ch = $("fChannel").value, fr = $("fFrom").value, to = $("fTo").value, q = $("fQ").value.trim().toLowerCase();
+  return rows.filter(r => (!st || String(r.studio) === st) && (!ch || r.channel === ch)
+    && (!fr || r.date >= fr) && (!to || r.date <= to)
+    && (!q || [r.code, r.presenter, r.director, r.producer, r.viewer].join(" ").toLowerCase().includes(q)));
+}
+function render() {
+  const base = filtered();
+  const count = k => k === "all" ? base.length : k === "late" ? base.filter(r => r.late).length : base.filter(r => r.st === k).length;
+  $("cards").innerHTML = CARDS.map(([k, l]) => `<button type="button" data-k="${k}" class="${k === pick ? "on" : ""}" style="background:${CARD_COLORS[k][0]};color:${CARD_COLORS[k][1]}"><span class="n">${count(k)}</span><span class="l">${esc(l)}</span></button>`).join("");
+  const list = base.filter(r => pick === "all" || (pick === "late" ? r.late : r.st === pick));
+  $("title").textContent = CARDS.find(c => c[0] === pick)[1] + " (" + list.length + ")";
+  $("tb").innerHTML = list.length ? list.map(r => `<tr class="${r.late ? "late" : ""}">
+    <td><span class="code">${esc(r.code)}</span>${r.retake ? '<span class="badge">إعادة</span>' : ""}</td>
+    <td>استوديو ${r.studio} · <span class="code">Day${pad(r.day)}</span> · ${esc(dmy(r.date))}</td>
+    <td>${esc(r.channel)}</td><td>${esc(r.presenter)}</td><td>${esc(r.director)}</td><td>${esc(r.producer)}</td>
+    <td>${r.delivered ? esc(dShort(r.delivered)) : "—"}</td><td>${esc(r.viewer) || "—"}</td>
+    <td><span class="chip s-${r.st}">${ST[r.st]}</span></td>
+    <td class="age ${r.late ? "late" : ""}">${ageText(r.days)}${r.late ? " ⚠️ متأخرة" : ""}</td>
+  </tr>`).join("") : `<tr><td colspan="10" style="text-align:center;color:#4a5562;padding:18px">مفيش حلقات بالفلتر ده.</td></tr>`;
+}
+$("cards").addEventListener("click", e => { const b = e.target.closest("[data-k]"); if (!b) return; pick = b.dataset.k; render(); });
+["fStudio", "fChannel", "fFrom", "fTo"].forEach(k => $(k).addEventListener("change", render));
+$("fQ").addEventListener("input", render);
+$("reload").onclick = () => load().catch(err => { $("msg").textContent = "مقدرتش أحمّل: " + (err.code || err.message); });
+
+/* Excel opens a UTF-8 CSV with a BOM, Arabic included */
+$("csv").onclick = () => {
+  const list = filtered().filter(r => pick === "all" || (pick === "late" ? r.late : r.st === pick));
+  const head = ["الكود", "إعادة", "الاستوديو", "اليوم", "تاريخ التصوير", "القناة", "المقدم", "المخرج", "منتج التصوير", "تاريخ التسليم", "المشاهد", "الحالة", "أيام من التصوير"];
+  const q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+  const lines = [head.map(q).join(",")].concat(list.map(r => [r.code, r.retake ? "إعادة" : "", "استوديو " + r.studio, "Day" + pad(r.day), dmy(r.date), r.channel, r.presenter, r.director, r.producer,
+    r.delivered ? r.delivered.toLocaleDateString("en-GB") : "", r.viewer, ST[r.st] + (r.late ? " (متأخرة)" : ""), r.days].map(q).join(",")));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  a.download = "متابعة-الحلقات-" + new Date().toISOString().slice(0, 10) + ".csv";
+  document.body.appendChild(a); a.click(); a.remove();
+};
+
+$("lf").addEventListener("submit", async e => {
+  e.preventDefault(); $("lm").textContent = "";
+  const name = $("lu").value.trim().toLowerCase().split("@")[0];
+  try { await signInWithEmailAndPassword(auth, name + "@prg.local", $("lp").value); $("lp").value = ""; }
+  catch (err) { $("lm").textContent = err.code === "auth/network-request-failed" ? "مفيش اتصال بالنت" : "اسم المستخدم أو الباسورد غلط"; }
+});
+$("out").onclick = () => signOut(auth);
+onAuthStateChanged(auth, async u => {
+  if (u && u.email === ADMIN) {
+    $("login").hidden = true; $("app").hidden = false;
+    try { await load(); } catch (err) { $("msg").textContent = "مقدرتش أحمّل: " + (err.code || err.message); }
+  } else if (u) { $("lm").textContent = "الصفحة دي للأدمن بس."; await signOut(auth); }
+  else { $("app").hidden = true; $("login").hidden = false; }
+});
+</script>
+</body>
+</html>
