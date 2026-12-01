@@ -870,16 +870,26 @@ async function record(u, d) {
   }
 }
 /* returns a message when this delivery can't be saved right now, "" when it can */
+/* a retake is delivered under a new code: CODE_R1, CODE_R2, … (the first one not delivered yet) */
+async function nextRetakeCode(code) {
+  const base = code.replace(/_R\d+$/, "");
+  for (let n = 1; n <= 50; n++) {
+    const c = base + "_R" + n;
+    try { if (!(await getDoc(doc(db, "submissions", encodeURIComponent(c)))).exists()) return c; }
+    catch (e) { if (!e || e.code !== "permission-denied") throw e; }   // someone else's delivery: taken
+  }
+  throw new Error("too many retakes");
+}
 async function precheck(u, d) {
   const ref = doc(db, "submissions", encodeURIComponent(d.code));
   let snap;
   try { snap = await getDoc(ref); }
-  catch (e) { if (e && e.code === "permission-denied") return "⚠️ الكود ده اتسلّم قبل كده من منتج تاني، ومينفعش يتسلّم تاني.\n" + d.code; throw e; }
+  catch (e) { if (e && e.code === "permission-denied") return "RETAKE|⚠️ الكود ده اتسلّم قبل كده من منتج تاني، ومينفعش يتسلّم تاني.\n" + d.code; throw e; }
   if (!snap.exists()) return "";
   const st = snap.data().status || "submitted";
   const names = { submitted: "منتظرة المشاهدة", fixed: "اتعدّلت وبتنتظر المشاهدة", approved: "صالحة للإذاعة" };
   if (st !== "changes")
-    return "⚠️ الكود ده اتسلّم قبل كده للمكتبة (حالته: " + (names[st] || st) + ") ومينفعش تتبعت تاني من استمارة جديدة. لو المكتبة رجّعتها بملاحظات هتقدر تعدّلها من «📋 تسليماتي».";
+    return "RETAKE|⚠️ الكود ده اتسلّم قبل كده للمكتبة (حالته: " + (names[st] || st) + ") ومينفعش تتبعت تاني من استمارة جديدة. لو المكتبة رجّعتها بملاحظات هتقدر تعدّلها من «📋 تسليماتي».";
   let opened = ""; try { opened = localStorage.getItem("prgdev_open") || ""; } catch (e) {}
   if (opened !== ref.id) return "المكتبة سابت ملاحظات على الحلقة دي. افتحها من «📋 تسليماتي» وعدّل عليها، مش من استمارة جديدة.";
   {
@@ -977,7 +987,14 @@ subBtn?.addEventListener("click", async () => {
   }
   const done = t => { subBtn.textContent = t; setTimeout(() => { subBtn.textContent = SUB_TXT; subBtn.disabled = false; }, 2500); };
   let pm = ""; try { pm = await precheck(u, d); } catch (e) {}
-  if (pm) { alert(pm); return; }
+  if (pm.startsWith("RETAKE|")) {
+    if (!confirm("⚠️ الحلقة دي اتسلّمت قبل كده:\n" + d.code + "\n\nهل دي إعادة تصوير؟\nلو دوست «OK» هتتسلّم بكود جديد في آخره _R1 (أو الرقم اللي بعده).")) { alert(pm.slice(7)); return; }
+    let nc = ""; try { nc = await nextRetakeCode(d.code); } catch (e) { alert("مقدرتش أجهّز كود الإعادة. اتأكد من النت وجرّب تاني."); return; }
+    d.code = nc; if (d.form) d.form.desc1 = nc;
+    const dIn = document.querySelector('[data-k="desc1"]'); if (dIn) { dIn.value = nc; dIn.dispatchEvent(new Event("input", { bubbles: true })); }
+    pm = ""; try { pm = await precheck(u, d); } catch (e) {}
+  }
+  if (pm) { alert(pm.replace(/^RETAKE\|/, "")); return; }
   if (!confirm("تسلّم الحلقة دي للمكتبة؟\n" + d.code)) return;
   subBtn.disabled = true; subBtn.textContent = "⏳ جاري التسليم…";
   try { await record(u, d); done("✓ اتسلّمت للمكتبة"); setTimeout(() => document.getElementById("yesNew")?.click(), 400); }
