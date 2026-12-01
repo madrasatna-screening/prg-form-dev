@@ -152,6 +152,7 @@ import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, creat
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFirestore, collection, query, orderBy, limit, getDocs, getDoc, onSnapshot, doc, setDoc, updateDoc, deleteDoc, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-functions.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBR-MeJoQ1MAIATbB9rW5ut14VXjixpM_c",
@@ -373,8 +374,9 @@ $("csv").onclick = () => {
 async function loadUsers() {
   const snap = await getDocs(collection(db, "allowed"));
   const list = snap.docs.map(d => ({ uid: d.id, ...d.data() })).sort((a, b) => String(a.username).localeCompare(b.username));
+  USERS = Object.fromEntries(list.map(u => [u.uid, u]));
   $("ut").innerHTML = "<tr><th>المستخدم</th><th>الاسم</th><th>الدور</th><th>غيّر الباسورد المؤقت؟</th><th></th></tr>"
-    + list.map(u => `<tr><td>${esc(u.username)}</td><td>${esc(u.displayName || "")}</td><td><select data-role="${esc(u.uid)}"><option value="producer"${u.role === "library" || u.role === "shoot" ? "" : " selected"}>منتج مونتاج</option><option value="library"${u.role === "library" ? " selected" : ""}>مشاهد (مكتبة)</option><option value="shoot"${u.role === "shoot" ? " selected" : ""}>منتج تصوير</option></select></td><td>${u.mustChange ? "لسه" : "أيوه"}</td><td><button class="btn d" data-stop="${esc(u.uid)}">إيقاف</button></td></tr>`).join("");
+    + list.map(u => `<tr><td>${esc(u.username)}</td><td>${esc(u.displayName || "")}</td><td><select data-role="${esc(u.uid)}"><option value="producer"${u.role === "library" || u.role === "shoot" ? "" : " selected"}>منتج مونتاج</option><option value="library"${u.role === "library" ? " selected" : ""}>مشاهد (مكتبة)</option><option value="shoot"${u.role === "shoot" ? " selected" : ""}>منتج تصوير</option></select></td><td>${u.mustChange ? "لسه" : "أيوه"}</td><td><button class="btn" data-uedit="${esc(u.uid)}">تعديل</button> <button class="btn d" data-stop="${esc(u.uid)}">إيقاف</button></td></tr>`).join("");
 }
 $("ut").addEventListener("change", async e => {
   const s = e.target.closest("select[data-role]"); if (!s) return;
@@ -385,11 +387,57 @@ $("ut").addEventListener("change", async e => {
   catch (err) { alert("خطأ: " + (err.code || err.message)); await loadUsers(); }
 });
 $("ut").addEventListener("click", async e => {
+  const ue = e.target.closest("[data-uedit]"); if (ue) { editUser(ue.dataset.uedit); return; }
   const b = e.target.closest("[data-stop]"); if (!b) return;
   if (!confirm("توقف المستخدم ده؟ هيفضل حسابه موجود بس مش هيقدر يسجّل تسليمات.")) return;
   try { await deleteDoc(doc(db, "allowed", b.dataset.stop)); await loadUsers(); }
   catch (err) { alert("خطأ: " + (err.code || err.message)); }
 });
+/* edit a user: the Arabic name, and a new temporary password (for someone who forgot theirs) */
+let USERS = {};
+const setPassword = httpsCallable(getFunctions(app, "europe-west1"), "adminSetPassword");
+function editUser(uid) {
+  const u = USERS[uid]; if (!u) return;
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99;display:flex;align-items:center;justify-content:center";
+  box.innerHTML = '<div style="background:#fff;border-radius:10px;max-width:460px;width:94vw;padding:16px;direction:rtl">'
+    + '<div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:12px"><b dir="ltr">' + esc(u.username) + '</b><button class="btn" data-x="1">إغلاق</button></div>'
+    + '<label>الاسم بالعربي (بيظهر في خانة المنتج)</label>'
+    + '<div class="row" style="flex-wrap:nowrap"><input id="eu_name" style="flex:1;min-width:0" value="' + esc(u.displayName || "") + '"><button class="btn p" data-savename="1">حفظ الاسم</button></div>'
+    + '<div class="msg" id="eu_nmsg"></div>'
+    + '<hr style="border:0;border-top:1px solid #ddd;margin:14px 0">'
+    + '<label>باسورد مؤقت جديد (لو نسي الباسورد بتاعه)</label>'
+    + '<div class="row" style="flex-wrap:nowrap"><input id="eu_pw" dir="ltr" style="flex:1;min-width:0" placeholder="6 حروف على الأقل" autocomplete="off"><button class="btn p" data-setpw="1">تعيين</button></div>'
+    + '<div class="msg">ابعتله الباسورد ده، وأول ما يدخل بيه هيُطلب منه يغيّره.</div>'
+    + '<div class="msg" id="eu_pmsg"></div></div>';
+  const m = (id, t, ok) => { const el = box.querySelector(id); el.textContent = t; el.className = "msg " + (ok ? "ok" : "err"); };
+  box.onclick = async x => {
+    const t = x.target;
+    if (t === box || t.dataset.x) { box.remove(); return; }
+    if (t.dataset.savename) {
+      const name = box.querySelector("#eu_name").value.trim().replace(/\s+/g, " ");
+      if (!name) return m("#eu_nmsg", "اكتب الاسم.", false);
+      t.disabled = true;
+      try { await updateDoc(doc(db, "allowed", uid), { displayName: name }); m("#eu_nmsg", "✓ اتحفظ. التسليمات القديمة هتفضل بالاسم القديم.", true); loadUsers(); }
+      catch (err) { m("#eu_nmsg", "معرفتش أحفظ: " + (err.code || err.message), false); }
+      t.disabled = false;
+    }
+    if (t.dataset.setpw) {
+      const pw = box.querySelector("#eu_pw").value;
+      if (pw.length < 6) return m("#eu_pmsg", "الباسورد لازم يكون 6 حروف على الأقل.", false);
+      if (!confirm("تغيّر باسورد «" + u.username + "» لباسورد مؤقت جديد؟ الباسورد القديم هيبطل يشتغل.")) return;
+      t.disabled = true; m("#eu_pmsg", "جاري التعيين…", true);
+      try { await setPassword({ uid, password: pw }); m("#eu_pmsg", "✓ اتغيّر. ابعتله الباسورد المؤقت، وهيغيّره أول ما يدخل.", true); box.querySelector("#eu_pw").value = ""; loadUsers(); }
+      catch (err) {
+        const c = String(err.code || "");
+        m("#eu_pmsg", /not-found|internal|unavailable/.test(c) ? "الخدمة دي لسه مش شغالة على السيرفر (محتاجة خطوة التيرمينال)." : "معرفتش أغيّره: " + (c || err.message), false);
+      }
+      t.disabled = false;
+    }
+  };
+  document.body.appendChild(box);
+}
+
 const umsg = (t, ok) => { $("um").textContent = t; $("um").className = "msg " + (ok ? "ok" : "err"); };
 $("uf").addEventListener("submit", async e => {
   e.preventDefault();
@@ -429,7 +477,7 @@ const vmsg = (t, ok) => { $("vm").textContent = t; $("vm").className = "msg " + 
 async function loadViewers() {
   try { VIEW = await readViewers(); } catch (err) { vmsg("خطأ: " + (err.code || err.message), false); return; }
   $("vt").innerHTML = "<tr><th>الاسم</th><th></th></tr>"
-    + (VIEW.list.length ? VIEW.list.map(n => '<tr><td>' + esc(n) + '</td><td><button class="btn d" data-vdel="' + esc(n) + '">حذف</button></td></tr>').join("")
+    + (VIEW.list.length ? VIEW.list.map(n => '<tr><td>' + esc(n) + '</td><td><button class="btn" data-vedit="' + esc(n) + '">تعديل</button> <button class="btn d" data-vdel="' + esc(n) + '">حذف</button></td></tr>').join("")
                         : '<tr><td colspan="2">القائمة فاضية — المشاهد هيكتب اسمه بإيده لحد ما تضيف أسماء.</td></tr>');
   if (!VIEW.libs.length) vmsg("مفيش حساب بدور «مشاهد (مكتبة)». أضف واحد من تبويب المستخدمين الأول.", false);
   else if (VIEW.list.length) { try { await writeViewers(VIEW.libs, VIEW.list); } catch (err) {} }
@@ -446,6 +494,18 @@ $("vf").addEventListener("submit", async e => {
   } catch (err) { vmsg("خطأ: " + (err.code || err.message), false); }
 });
 $("vt").addEventListener("click", async e => {
+  const ve = e.target.closest("[data-vedit]");
+  if (ve) {
+    const old = ve.dataset.vedit, nn = (prompt("الاسم الجديد بدل «" + old + "»:\n(المراجعات القديمة هتفضل بالاسم القديم)", old) || "").trim().replace(/\s+/g, " ");
+    if (!nn || nn === old) return;
+    try {
+      VIEW = await readViewers();
+      if (VIEW.list.includes(nn)) return vmsg("الاسم ده موجود في القائمة.", false);
+      await writeViewers(VIEW.libs, VIEW.list.map(x => x === old ? nn : x).sort((a, b) => a.localeCompare(b, "ar")));
+      await loadViewers(); vmsg("اتعدّل: " + old + " ← " + nn, true);
+    } catch (err) { vmsg("خطأ: " + (err.code || err.message), false); }
+    return;
+  }
   const b = e.target.closest("[data-vdel]"); if (!b) return;
   const n = b.dataset.vdel;
   if (!confirm("تحذف «" + n + "» من القائمة؟ المراجعات القديمة باسمه هتفضل زي ما هي.")) return;
