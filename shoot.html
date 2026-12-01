@@ -60,9 +60,6 @@
     .eps-t td.x{position:absolute;top:6px;left:4px}
   }
   @media (max-width:640px){ .eps-t tr{grid-template-columns:repeat(2,minmax(0,1fr))} }
-  .plist{position:fixed;z-index:50;margin:0;padding:4px 0;list-style:none;background:#fff;border:1px solid #9aa4b0;border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.18);max-height:260px;overflow:auto;direction:rtl}
-  .plist li{padding:7px 12px;cursor:pointer;font-size:14px}
-  .plist li:hover,.plist li.on{background:#e3ecfa}
   .me{position:relative;display:inline-block}
   .me .menu{position:absolute;top:calc(100% + 4px);left:0;min-width:170px;background:#1d2733;border:1px solid #3a4756;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.35);padding:4px;z-index:30}
   .me .menu[hidden]{display:none}
@@ -332,7 +329,7 @@ function renderEps() {
       <td data-l="المادة"><select data-f="subject" ${dis}>${opts(subs, e.subject)}</select></td>
       <td data-l="الحلقة"><input data-f="episode" type="number" min="1" value="${esc(e.episode)}" ${dis}></td>
       <td class="cd" data-l="الكود"><span class="code">${esc(code) || "—"}</span>${e.retake ? `<span class="badge" title="${esc(e.retakeOf)}">إعادة</span>` : ""}</td>
-      <td data-l="المقدم"><input data-f="presenter" autocomplete="off" value="${esc(e.presenter)}" ${dis}></td>
+      <td data-l="المقدم"><select data-f="presenter" ${dis}>${opts(PRESENTERS, e.presenter)}</select></td>
       <td data-l="المخرج"><select data-f="director" ${dis}>${opts(DIRECTORS, e.director)}</select></td>
       <td data-l="المنتج"><select data-f="producer" ${dis}>${opts(PRODUCERS, e.producer)}</select></td>
       <td class="x">${readOnly ? "" : `<button type="button" class="del" data-del="${i}" title="امسح الصف" aria-label="امسح الصف">×</button>`}</td>
@@ -383,7 +380,6 @@ $("fNotes").oninput = () => { model.notes = $("fNotes").value; touch(); };
 $("eps").addEventListener("change", e => {
   const el = e.target.closest("[data-f]"); if (!el) return;
   const i = +el.closest("tr").dataset.i, ep = model.eps[i];
-  if (el.dataset.f === "presenter" && !el.value.trim() && el.dataset.prev) el.value = el.dataset.prev;   // left empty: keep the old name
   if (el.value.trim() === (ep[el.dataset.f] || "")) return;                                              // nothing really changed
   ep[el.dataset.f] = el.value.trim();
   if (el.dataset.f === "ptype") { const t = PTYPES.find(p => p.name === ep.ptype); if (!t.extra && NMOZG_SUBJECTS.includes(ep.subject)) ep.subject = ""; }
@@ -397,47 +393,6 @@ $("eps").addEventListener("click", e => {
   model.eps.splice(i, 1); if (!model.eps.length) model.eps.push(blankEp());
   touch(); renderEps();
 });
-/* presenter box: our own drop-down (the browser's built-in list doesn't open in every browser, e.g. Firefox).
-   On focus the box empties so the whole list shows; typing filters it; leaving it empty keeps the old name. */
-const pl = document.createElement("ul"); pl.className = "plist"; pl.hidden = true; document.body.appendChild(pl);
-let plFor = null, plSel = -1;
-function plShow(el) {
-  plFor = el; plSel = -1;
-  const q = el.value.trim(), items = PRESENTERS.filter(p => !q || p.includes(q));
-  if (!items.length) { pl.hidden = true; return; }
-  pl.innerHTML = items.map(p => `<li>${esc(p)}</li>`).join("");
-  const r = el.getBoundingClientRect();
-  pl.style.top = (r.bottom + 2) + "px"; pl.style.left = r.left + "px"; pl.style.width = Math.max(r.width, 180) + "px";
-  pl.hidden = false;
-}
-function plPick(name) {
-  const el = plFor; pl.hidden = true; if (!el) return;
-  el.value = name; el.dataset.prev = name;
-  el.dispatchEvent(new Event("change", { bubbles: true }));
-}
-pl.addEventListener("mousedown", e => { const li = e.target.closest("li"); if (!li) return; e.preventDefault(); plPick(li.textContent); });
-$("eps").addEventListener("focusin", e => {
-  const el = e.target.closest('[data-f="presenter"]'); if (!el || el.disabled) return;
-  el.dataset.prev = el.value; el.placeholder = el.value; el.value = "";
-  plShow(el);
-});
-$("eps").addEventListener("input", e => { const el = e.target.closest('[data-f="presenter"]'); if (el) plShow(el); });
-$("eps").addEventListener("keydown", e => {
-  const el = e.target.closest('[data-f="presenter"]'); if (!el || pl.hidden) return;
-  const lis = [...pl.children];
-  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-    e.preventDefault(); plSel = (plSel + (e.key === "ArrowDown" ? 1 : -1) + lis.length) % lis.length;
-    lis.forEach((li, i) => li.classList.toggle("on", i === plSel)); lis[plSel].scrollIntoView({ block: "nearest" });
-  } else if (e.key === "Enter" && plSel >= 0) { e.preventDefault(); plPick(lis[plSel].textContent); }
-  else if (e.key === "Escape") pl.hidden = true;
-});
-$("eps").addEventListener("focusout", e => {
-  const el = e.target.closest('[data-f="presenter"]'); if (!el) return;
-  pl.hidden = true;
-  if (!el.value.trim()) el.value = el.dataset.prev || "";
-  el.placeholder = "";
-});
-window.addEventListener("scroll", e => { if (e.target !== pl) pl.hidden = true; }, true);
 $("addEp").onclick = () => {
   const last = model.eps[model.eps.length - 1], n = blankEp();
   if (last) { n.ptype = last.ptype; n.grade = last.grade; n.subject = last.subject; n.presenter = last.presenter; n.director = last.director; n.producer = last.producer || n.producer;
