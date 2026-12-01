@@ -28,8 +28,9 @@
   .empty{padding:14px;font-size:13px;color:#4a5562}
   main{flex:999 1 640px;min-width:0;display:flex;flex-direction:column;gap:14px}
   .head{background:#cfd3d8;padding:12px;border-radius:10px}
-  .grid4{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-  @media (max-width:700px){.grid4{grid-template-columns:repeat(1,minmax(0,1fr))}}
+  .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  @media (max-width:900px){.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media (max-width:500px){.grid4{grid-template-columns:repeat(1,minmax(0,1fr))}}
   .fld{display:flex;flex-direction:column;gap:4px;background:#eef0f2;padding:8px 10px;font-size:12.5px;font-weight:700}
   input,select,textarea{font:inherit;font-size:14px;border:1px solid #9aa4b0;border-radius:4px;padding:6px 8px;background:#fff;color:#111;min-width:0}
   select:disabled,input:disabled{background:#f1f2f4;color:#444}
@@ -100,6 +101,7 @@
           <label class="fld">الاستوديو<select id="fStudio"></select></label>
           <label class="fld">اليوم<select id="fDay" dir="ltr" style="text-align:right"></select></label>
           <label class="fld">التاريخ<input type="date" id="fDate"></label>
+          <label class="fld">التيرم<select id="fTerm"></select></label>
         </div>
         <div class="meta"><span>أول حفظ: <b id="mFirst">—</b></span><span>آخر حفظ: <b id="mLast">—</b></span><span id="mState"></span></div>
         <p class="hint">كل استوديو ليه أيامه. اليوم اللي اتسجّل في نفس الاستوديو بيظهر في القايمة مقفول، واللي عايز يكمّل عليه يفتحه من «أيام التصوير».</p>
@@ -204,6 +206,11 @@ function codeOf(e) {
   return [t.prefix, GRADE_CODES[e.grade] || e.grade, SUBJECT_CODES[e.subject] || e.subject].filter(Boolean).join("_") + "_" + t.ep + num;
 }
 $("dlPresenters").innerHTML = PRESENTERS.map(p => `<option value="${esc(p)}">`).join("");
+/* the same episode code comes back every term, so the term is part of what makes an episode unique */
+const TERMS = ["التيرم الأول", "التيرم الثاني", "الصيف"];
+const termOf = s => (s && s.term) || TERMS[0];          // days saved before the term field existed = first term
+const TERM_SHORT = { "التيرم الأول": "ت1", "التيرم الثاني": "ت2", "الصيف": "صيف" };
+$("fTerm").innerHTML = TERMS.map(t => `<option>${t}</option>`).join("");
 $("fStudio").innerHTML = STUDIOS.map(s => `<option value="${s}">استوديو ${s}</option>`).join("");
 
 /* ---------- state ---------- */
@@ -225,32 +232,34 @@ function fmtWho(name, ts) { if (!name) return "—"; const d = ts?.toDate?.(); r
 
 function newDay(studio) {
   curId = null; dirty = false;
-  model = { studio, day: firstFreeDay(studio), date: today(), channel: "", notes: "", eps: [blankEp()] };
+  // a new day starts on the term of the most recently shot day
+  const last = Object.values(shoots).sort((a, b) => (b.date || "").localeCompare(a.date || ""))[0];
+  model = { studio, day: firstFreeDay(studio), date: today(), term: termOf(last), channel: "", notes: "", eps: [blankEp()] };
   render();
 }
 function openDay(id) {
   const s = shoots[id]; if (!s) return;
   curId = id; dirty = false; tab = s.studio;
-  model = { studio: s.studio, day: s.day, date: s.date || "", channel: s.channel || "", notes: s.notes || "",
+  model = { studio: s.studio, day: s.day, date: s.date || "", term: termOf(s), channel: s.channel || "", notes: s.notes || "",
             eps: (s.eps || []).map(e => ({ ...e, savedBase: e.baseCode || e.code || "" })) };
   render();
 }
 const confirmLeave = () => !dirty || confirm("فيه تعديلات لسه ما اتحفظتش. تسيبها؟");
 
-/* an episode shot before on another day (as itself or as an earlier retake):
+/* an episode shot before on another day of the same term (as itself or as an earlier retake):
    where it was last shot, and the next retake number (_R1, _R2, …) */
 function shotElsewhere(base) {
   let where = "", next = 0;
   const re = new RegExp("^" + base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:_R(\\d+))?$");
   for (const s of Object.values(shoots)) {
-    if (idOf(s.studio, s.day) === curId) continue;
+    if (idOf(s.studio, s.day) === curId || termOf(s) !== model.term) continue;
     (s.eps || []).forEach(e => { const m = re.exec(e.code || ""); if (m) { where = label(s); next = Math.max(next, (m[1] ? +m[1] : 0) + 1); } });
   }
   return { where, next };
 }
-function markRetake(ep) {
+function markRetake(ep, force) {
   const base = codeOf(ep);
-  if (base === ep.savedBase) return;
+  if (base === ep.savedBase && !force) return;
   const w = base ? shotElsewhere(base) : { where: "", next: 0 };
   ep.retake = !!w.where; ep.retakeOf = w.where; ep.retakeNo = w.next;
 }
@@ -263,7 +272,7 @@ function renderSide() {
   const list = Object.entries(shoots).filter(([, s]) => s.studio === tab).sort((a, b) => b[1].day - a[1].day);
   $("days").innerHTML = list.length ? list.map(([id, s]) => {
     const d = s.date ? s.date.split("-").reverse().slice(0, 2).map(Number).join("/") : "";
-    return `<button type="button" class="dayrow ${id === curId ? "on" : ""}" data-open="${id}"><b>Day${pad(s.day)}</b><span>${esc(d)} · ${(s.eps || []).length} حلقات</span></button>`;
+    return `<button type="button" class="dayrow ${id === curId ? "on" : ""}" data-open="${id}"><b>Day${pad(s.day)}</b><span>${esc(d)} · ${esc(TERM_SHORT[termOf(s)] || termOf(s))} · ${(s.eps || []).length} حلقات</span></button>`;
   }).join("") : `<div class="empty">لسه مفيش أيام متسجّلة في استوديو ${tab}.</div>`;
 }
 function renderHead() {
@@ -277,8 +286,8 @@ function renderHead() {
     o += `<option value="${d}" ${taken ? "disabled" : ""} ${d === m.day ? "selected" : ""}>Day ${pad(d)}${taken ? "  – اتسجّل" : ""}</option>`;
   }
   $("fDay").innerHTML = o; $("fDay").disabled = !isNew || readOnly;
-  $("fDate").value = m.date; $("fNotes").value = m.notes;
-  ["fDate", "fNotes"].forEach(k => $(k).disabled = readOnly);
+  $("fDate").value = m.date; $("fNotes").value = m.notes; $("fTerm").value = m.term;
+  ["fDate", "fNotes", "fTerm"].forEach(k => $(k).disabled = readOnly);
   const s = curId && shoots[curId];
   $("mFirst").textContent = s ? fmtWho(s.createdBy, s.createdAt) : "—";
   $("mLast").textContent = s ? fmtWho(s.lastBy, s.lastAt) : "—";
@@ -344,6 +353,8 @@ const touch = () => { dirty = true; $("mState").textContent = "فيه تعديل
 $("fStudio").onchange = () => { model.studio = +$("fStudio").value; model.day = firstFreeDay(model.studio); tab = model.studio; touch(); render(); };
 $("fDay").onchange = () => { model.day = +$("fDay").value; touch(); };
 $("fDate").onchange = () => { model.date = $("fDate").value; touch(); };
+// another term: check every episode again against the days of that term
+$("fTerm").onchange = () => { model.term = $("fTerm").value; model.eps.forEach(ep => markRetake(ep, true)); touch(); renderEps(); };
 $("fNotes").oninput = () => { model.notes = $("fNotes").value; touch(); };
 $("eps").addEventListener("change", e => {
   const el = e.target.closest("[data-f]"); if (!el) return;
@@ -389,6 +400,7 @@ window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); 
 $("save").onclick = async () => {
   const m = model, miss = [];
   if (!m.date) miss.push("التاريخ");
+  if (!m.term) miss.push("التيرم");
   const eps = m.eps.filter(e => codeOf(e) || e.presenter || e.director);   // ignore untouched empty rows
   if (!eps.length) miss.push("حلقة واحدة على الأقل");
   eps.forEach((e, i) => {
@@ -402,13 +414,14 @@ $("save").onclick = async () => {
   if (dup) { alert("الحلقة " + dup + " متكررة في نفس اليوم. امسح واحدة منهم."); return; }
   const id = curId || idOf(m.studio, m.day);
   const data = {
-    studio: m.studio, day: m.day, date: m.date, notes: m.notes,
+    studio: m.studio, day: m.day, date: m.date, term: m.term, notes: m.notes,
     eps: eps.map(e => ({ code: finalCode(e), baseCode: codeOf(e), retakeNo: e.retake ? e.retakeNo : 0, ptype: e.ptype, grade: e.grade, subject: e.subject, episode: String(e.episode),
                          presenter: e.presenter, director: e.director, producer: e.producer, retake: !!e.retake, retakeOf: e.retakeOf || "" })),
     lastBy: me.name, lastByUid: me.uid, lastAt: serverTimestamp()
   };
   const prev = curId ? shoots[curId] : null, changes = prev ? diffEps(prev.eps, data.eps) : [];
   if (prev && (prev.date || "") !== m.date) changes.unshift("📅 التاريخ: " + dmyS(prev.date) + " ← " + dmyS(m.date));
+  if (prev && termOf(prev) !== m.term) changes.unshift("🗓️ التيرم: " + termOf(prev) + " ← " + m.term);
   if (prev && (prev.notes || "") !== (m.notes || "")) changes.push("📝 اتعدّلت ملاحظات اليوم");
   const entry = { by: me.name, uid: me.uid, at: Date.now(), changes: changes.slice(0, 80),
     what: !prev ? "أنشأ اليوم (" + data.eps.length + " حلقات)" : changes.length ? "عدّل اليوم" : "حفظ من غير تغيير" };
