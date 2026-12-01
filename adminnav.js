@@ -2,7 +2,7 @@
    لوحة الأدمن · متابعة الحلقات · سجل التصوير · الاستمارة
    It shows only while the admin is signed in; everyone else never sees it. */
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getAuth, onAuthStateChanged, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 
 const ADMIN = "admin@prg.local";
 const app = getApps().length ? getApp() : initializeApp({
@@ -32,9 +32,24 @@ css.textContent =
   ".anav a:hover{background:#243140}" +
   ".anav a.on{background:#1f5fbf;color:#fff;font-weight:600}" +
   ".anav[hidden]{display:none!important}" +
-  ".anav .me{margin-right:auto;margin-left:0;color:#dbe4ee;font-size:13px}" +
+  ".anav .me{margin-right:auto;position:relative}" +
   ".anav button{background:#3a4756;color:#fff;border:0;border-radius:6px;padding:7px 12px;font-size:13px;min-height:34px;cursor:pointer;font-family:inherit}" +
   ".anav button:hover{background:#4b5a6b}" +
+  ".anav .menu{position:absolute;top:calc(100% + 4px);left:0;min-width:170px;background:#1d2733;border:1px solid #3a4756;" +
+  "border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.35);padding:4px;z-index:9800}" +
+  ".anav .menu[hidden]{display:none}" +
+  ".anav .menu button{display:block;width:100%;text-align:right;background:transparent}" +
+  ".anav .menu button:hover{background:#243140}" +
+  ".anpw{position:fixed;inset:0;z-index:10000;background:rgba(20,28,38,.85);display:flex;align-items:center;justify-content:center;" +
+  "direction:rtl;font-family:'Segoe UI',Tahoma,Arial,sans-serif}" +
+  ".anpw[hidden]{display:none}" +
+  ".anpw form{background:#fff;border-radius:12px;padding:24px;width:min(380px,92vw);box-shadow:0 4px 20px rgba(0,0,0,.25)}" +
+  ".anpw h3{margin:0 0 12px;text-align:center;font-size:18px}" +
+  ".anpw input{width:100%;margin-bottom:10px;padding:10px;font-size:15px;border:1px solid #9aa4b0;border-radius:6px;box-sizing:border-box}" +
+  ".anpw button{width:100%;padding:10px;font-size:15px;border:0;border-radius:6px;background:#1f5fbf;color:#fff;cursor:pointer;font-family:inherit}" +
+  ".anpw button.sec{background:#e3e6ea;color:#111;margin-top:8px}" +
+  ".anpw .m{color:#b00020;font-size:13px;min-height:18px;margin-bottom:8px;text-align:center}" +
+  ".anpw .m.ok{color:#116611}" +
   /* while the admin is signed in, the bar is the only place for the user name and logout:
      hide each page's own copies so they don't repeat */
   "body.is-admin #out,body.is-admin #pwBtn,body.is-admin #who," +
@@ -44,19 +59,58 @@ document.head.appendChild(css);
 
 const nav = document.createElement("nav");
 nav.className = "anav"; nav.hidden = true; nav.setAttribute("aria-label", "صفحات الأدمن");
-nav.innerHTML = "<span>الأدمن:</span>" + PAGES.map(([f, t]) =>
+nav.innerHTML = PAGES.map(([f, t]) =>
   `<a href="${f}"${f === here ? ' class="on" aria-current="page"' : ""}>${t}</a>`).join("") +
-  '<span class="me">👤 admin</span><button type="button" id="anavOut">تسجيل خروج</button>';
+  '<span class="me"><button type="button" id="anavMe" dir="ltr">👤 admin ▾</button>' +
+  '<span class="menu" id="anavMenu" hidden><button type="button" id="anavPw">🔑 تغيير الباسورد</button>' +
+  '<button type="button" id="anavOut">تسجيل خروج</button></span></span>';
 // right under the orange "test version" strip when there is one, otherwise at the very top
 const strip = [...document.body.children].find(el => /b45309/i.test(el.getAttribute("style") || "") || el.classList.contains("devbar"));
 if (strip) strip.after(nav); else document.body.prepend(nav);
 
 const auth = getAuth(app);
 // use the page's own logout when it has one (the shooting log warns about unsaved changes first)
-nav.querySelector("#anavOut").onclick = () => { const o = document.getElementById("out"); if (o) o.click(); else signOut(auth); };
+const menu = nav.querySelector("#anavMenu");
+nav.querySelector("#anavMe").onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; };
+document.addEventListener("click", () => { menu.hidden = true; });
+nav.querySelector("#anavOut").onclick = () => { menu.hidden = true; const o = document.getElementById("out"); if (o) o.click(); else signOut(auth); };
+
+// change-password box, the same on every page
+const pw = document.createElement("div");
+pw.className = "anpw"; pw.hidden = true;
+pw.innerHTML = '<form><h3>تغيير الباسورد</h3>' +
+  '<input type="password" name="o" placeholder="الباسورد الحالي" autocomplete="current-password" dir="ltr">' +
+  '<input type="password" name="n" placeholder="الباسورد الجديد (6 حروف على الأقل)" autocomplete="new-password" dir="ltr">' +
+  '<input type="password" name="n2" placeholder="اكتب الباسورد الجديد تاني" autocomplete="new-password" dir="ltr">' +
+  '<div class="m"></div><button type="submit">حفظ الباسورد الجديد</button>' +
+  '<button type="button" class="sec">إلغاء</button></form>';
+document.body.appendChild(pw);
+const pf = pw.querySelector("form"), pm = pw.querySelector(".m");
+nav.querySelector("#anavPw").onclick = () => { menu.hidden = true; pf.reset(); pm.textContent = ""; pm.className = "m"; pw.hidden = false; pf.o.focus(); };
+pw.querySelector(".sec").onclick = () => { pw.hidden = true; };
+pf.addEventListener("submit", async e => {
+  e.preventDefault();
+  const u = auth.currentUser, o = pf.o.value, n = pf.n.value;
+  pm.className = "m";
+  if (!o || !n) { pm.textContent = "اكتب الباسورد الحالي والجديد"; return; }
+  if (n.length < 6) { pm.textContent = "الباسورد الجديد لازم يكون 6 حروف على الأقل"; return; }
+  if (n !== pf.n2.value) { pm.textContent = "الباسوردين الجداد مش زي بعض"; return; }
+  if (n === o) { pm.textContent = "اختار باسورد مختلف عن الحالي"; return; }
+  try {
+    await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, o));
+    await updatePassword(u, n);
+    pm.className = "m ok"; pm.textContent = "اتغيّر الباسورد ✔";
+    setTimeout(() => { pw.hidden = true; }, 1200);
+  } catch (err) {
+    pm.textContent = err.code === "auth/network-request-failed" ? "مفيش اتصال بالنت"
+      : (err.code === "auth/wrong-password" || err.code === "auth/invalid-credential") ? "الباسورد الحالي غلط"
+      : "حصلت مشكلة، جرب تاني";
+  }
+});
 
 onAuthStateChanged(auth, u => {
   const isAdmin = !!(u && u.email === ADMIN);
   nav.hidden = !isAdmin;
+  if (!isAdmin) { menu.hidden = true; pw.hidden = true; }
   document.body.classList.toggle("is-admin", isAdmin);
 });
