@@ -827,7 +827,7 @@ const val = k => (document.querySelector('[data-k="' + k + '"]')?.value || "").t
 function collect() {
   const pt = document.querySelector('[data-k="ptype"]');
   return {
-    code: val("desc1"), channel: val("channel"),
+    env: "dev", code: val("desc1"), channel: val("channel"),
     programType: pt && pt.selectedIndex >= 0 ? pt.options[pt.selectedIndex].text : "",
     grade: val("grade"), subject: val("subject"), episode: val("episode"),
     producer: val("producer"), presenter: val("presenter"), term: val("term"),
