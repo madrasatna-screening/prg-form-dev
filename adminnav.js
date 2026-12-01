@@ -1,5 +1,5 @@
 /* One navigation bar for the admin, the same on every page:
-   لوحة الأدمن · متابعة الحلقات · سجل التصوير
+   التسليمات · متابعة الحلقات · سجل التصوير
    It shows only while the admin is signed in; everyone else never sees it. */
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
@@ -15,7 +15,7 @@ const app = getApps().length ? getApp() : initializeApp({
 });
 
 const PAGES = [
-  ["admin.html", "🛠️ لوحة الأدمن"],
+  ["admin.html", "📋 التسليمات"],
   ["dashboard.html", "📊 متابعة الحلقات"],
   ["shoot.html", "🎬 سجل التصوير"]
 ];
