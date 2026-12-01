@@ -109,36 +109,46 @@ const CARDS = [["all", "كل الحلقات"], ["late", "متأخرة " + LATE_D
 const CARD_COLORS = { all: ["#fff", "#1d2733"], late: ["#b3261e", "#fff"], none: ["#eef0f2", "#3a4552"], wait: ["#fdf1d6", "#7a4a00"], changes: ["#fbe3e1", "#8f1f17"], ok: ["#ddf1e2", "#14592a"] };
 let rows = [], pick = "all";
 
-function daysSince(ymd) {
+const dayStart = ymd => { const [y, m, d] = ymd.split("-").map(Number); return new Date(y, m - 1, d); };
+function daysSince(ymd) {      // negative = a shooting date that hasn't come yet
   if (!ymd) return 0;
-  const [y, m, d] = ymd.split("-").map(Number), now = new Date();
-  return Math.max(0, Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(y, m - 1, d)) / 864e5));
+  const now = new Date();
+  return Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - dayStart(ymd)) / 864e5);
 }
-const ageText = n => n === 0 ? "النهارده" : n === 1 ? "يوم" : n === 2 ? "يومين" : n + " أيام";
+const ageText = n => n < 0 ? (n === -1 ? "بكرة" : "بعد " + (-n) + " أيام") : n === 0 ? "النهارده" : n === 1 ? "يوم" : n === 2 ? "يومين" : n + " أيام";
 const dmy = ymd => ymd ? ymd.split("-").reverse().join("/") : "";
 const dShort = d => d ? d.getDate() + "/" + (d.getMonth() + 1) : "";
 
 async function load() {
   $("msg").textContent = "جاري التحميل…";
   const [sh, sb] = await Promise.all([getDocs(collection(db, "shoots")), getDocs(collection(db, "submissions"))]);
-  // one delivery per code: prefer the one that has a review status (the newer workflow)
+  // all deliveries of each code
   const subs = {};
-  sb.docs.forEach(d => {
-    const x = d.data(); if (!x.code) return;
-    const prev = subs[x.code];
-    if (!prev || (!prev.status && x.status)) subs[x.code] = x;
-  });
+  sb.docs.forEach(d => { const x = d.data(); if (x.code) (subs[x.code] = subs[x.code] || []).push(x); });
+  // a delivery counts for a shoot only if it was sent on or after the shooting day,
+  // so a retake stays "not delivered" until it is delivered again
+  const deliveryFor = (code, ymd) => {
+    const from = ymd ? dayStart(ymd) : new Date(0);
+    let best = null;
+    (subs[code] || []).forEach(x => {
+      const ts = x.ts?.toDate?.() || null, last = x.lastPrintedAt?.toDate?.() || ts;
+      const at = ts && ts >= from ? ts : last && last >= from ? last : null;
+      if (!at) return;
+      if (!best || (!best.x.status && x.status) || (!!best.x.status === !!x.status && at < best.at)) best = { x, at };
+    });
+    return best;
+  };
   rows = [];
   sh.docs.forEach(d => {
     const s = d.data();
     (s.eps || []).forEach(e => {
-      const sub = subs[e.code];
+      const hit = deliveryFor(e.code, s.date), sub = hit && hit.x;
       const st = !sub ? "none" : sub.status === "approved" ? "ok" : sub.status === "changes" ? "changes" : "wait";
       const days = daysSince(s.date);
       rows.push({
         code: e.code, retake: !!e.retake, studio: s.studio, day: s.day, date: s.date || "", channel: s.channel || "",
         presenter: e.presenter || "", director: e.director || "", producer: e.producer || "",
-        delivered: sub && sub.ts?.toDate ? sub.ts.toDate() : null, viewer: sub?.lastReviewerName || "",
+        delivered: hit ? hit.at : null, viewer: sub?.lastReviewerName || "",
         st, days, late: st === "none" && days >= LATE_DAYS
       });
     });
