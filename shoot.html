@@ -42,6 +42,26 @@
   .card .bar h2{margin:0 0 0 auto;font-size:15px}
   .scroll{overflow-x:auto}
   table{width:100%;border-collapse:collapse;font-size:13px;min-width:1100px}
+  /* narrower screens: every episode becomes a small card, so presenter, director and producer stay on screen */
+  @media (max-width:1180px){
+    .eps-t{min-width:0}
+    .eps-t thead{display:none}
+    .eps-t,.eps-t tbody{display:block}
+    .eps-t tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 10px;padding:12px 14px 12px 44px;border-top:1px solid #e3e6ea;position:relative}
+    .eps-t td{display:flex;flex-direction:column;justify-content:flex-end;gap:3px;border:0;padding:0;min-width:0}
+    .eps-t td[data-l]::before{content:attr(data-l);font-size:11.5px;font-weight:700;color:#4a5562}
+    .eps-t td.n{position:absolute;bottom:12px;left:14px;font-weight:700;color:#4a5562}
+    .eps-t td.n::before{content:"#"}
+    .eps-t tr.retake{background:#f3ecfb} .eps-t tr.retake td{background:transparent}
+    .eps-t td.cd{grid-column:span 2;justify-content:center}
+    .eps-t td.x{position:absolute;top:6px;left:4px}
+  }
+  @media (max-width:640px){ .eps-t tr{grid-template-columns:repeat(2,minmax(0,1fr))} }
+  .me{position:relative;display:inline-block}
+  .me .menu{position:absolute;top:calc(100% + 4px);left:0;min-width:170px;background:#1d2733;border:1px solid #3a4756;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.35);padding:4px;z-index:30}
+  .me .menu[hidden]{display:none}
+  .me .menu .btn{display:block;width:100%;text-align:right;background:transparent;min-height:36px}
+  .me .menu .btn:hover{background:#243140}
   th{background:#eef0f2;text-align:right;padding:8px 6px;font-size:12.5px}
   td{padding:6px;border-top:1px solid #e3e6ea;vertical-align:middle}
   td select,td input{width:100%}
@@ -81,11 +101,10 @@
 <div id="app" hidden>
   <div class="toolbar">
     <h1>سجل التصوير – مدرستنا</h1>
-    <span class="who" id="who"></span>
     <button class="btn p edit-only" id="newDay">＋ يوم تصوير جديد</button>
     <button class="btn g edit-only" id="save">💾 حفظ اليوم</button>
-    <button class="btn" id="pwBtn">🔑 تغيير الباسورد</button>
-    <button class="btn" id="out">خروج</button>
+    <span class="me" id="who"><button class="btn" id="meBtn" type="button"></button>
+      <span class="menu" id="meMenu" hidden><button class="btn" id="pwBtn" type="button">🔑 تغيير الباسورد</button><button class="btn" id="out" type="button">تسجيل خروج</button></span></span>
   </div>
 
   <div class="wrap">
@@ -115,7 +134,7 @@
           <button class="btn o edit-only" id="addEp">＋ إضافة حلقة</button>
         </div>
         <div class="scroll">
-          <table>
+          <table class="eps-t">
             <thead><tr>
               <th style="width:28px">#</th><th style="width:150px">البرنامج</th><th style="width:150px">الصف</th><th style="width:140px">المادة</th>
               <th style="width:64px">الحلقة</th><th>الكود</th><th style="width:130px">المقدم</th><th style="width:130px">المخرج</th><th style="width:130px">المنتج</th><th style="width:40px"></th>
@@ -302,16 +321,16 @@ function renderEps() {
     const grades = GRADES[ch] || ALL_GRADES, subs = t.extra ? SUBJECTS.concat(NMOZG_SUBJECTS) : SUBJECTS;
     const code = finalCode(e), dis = readOnly ? "disabled" : "";
     return `<tr data-i="${i}" class="${e.retake ? "retake" : ""}">
-      <td>${i + 1}</td>
-      <td><select data-f="ptype" ${dis}>${opts(PTYPES.map(p => p.name), e.ptype, false)}</select></td>
-      <td><select data-f="grade" ${dis}>${opts(grades, e.grade)}</select></td>
-      <td><select data-f="subject" ${dis}>${opts(subs, e.subject)}</select></td>
-      <td><input data-f="episode" type="number" min="1" value="${esc(e.episode)}" ${dis}></td>
-      <td><span class="code">${esc(code) || "—"}</span>${e.retake ? `<span class="badge" title="${esc(e.retakeOf)}">إعادة</span>` : ""}</td>
-      <td><input data-f="presenter" list="dlPresenters" value="${esc(e.presenter)}" ${dis}></td>
-      <td><select data-f="director" ${dis}>${opts(DIRECTORS, e.director)}</select></td>
-      <td><select data-f="producer" ${dis}>${opts(PRODUCERS, e.producer)}</select></td>
-      <td>${readOnly ? "" : `<button type="button" class="del" data-del="${i}" title="امسح الصف" aria-label="امسح الصف">×</button>`}</td>
+      <td class="n">${i + 1}</td>
+      <td data-l="البرنامج"><select data-f="ptype" ${dis}>${opts(PTYPES.map(p => p.name), e.ptype, false)}</select></td>
+      <td data-l="الصف"><select data-f="grade" ${dis}>${opts(grades, e.grade)}</select></td>
+      <td data-l="المادة"><select data-f="subject" ${dis}>${opts(subs, e.subject)}</select></td>
+      <td data-l="الحلقة"><input data-f="episode" type="number" min="1" value="${esc(e.episode)}" ${dis}></td>
+      <td class="cd" data-l="الكود"><span class="code">${esc(code) || "—"}</span>${e.retake ? `<span class="badge" title="${esc(e.retakeOf)}">إعادة</span>` : ""}</td>
+      <td data-l="المقدم"><input data-f="presenter" list="dlPresenters" value="${esc(e.presenter)}" ${dis}></td>
+      <td data-l="المخرج"><select data-f="director" ${dis}>${opts(DIRECTORS, e.director)}</select></td>
+      <td data-l="المنتج"><select data-f="producer" ${dis}>${opts(PRODUCERS, e.producer)}</select></td>
+      <td class="x">${readOnly ? "" : `<button type="button" class="del" data-del="${i}" title="امسح الصف" aria-label="امسح الصف">×</button>`}</td>
     </tr>`;
   }).join("");
   renderWarn();
@@ -451,6 +470,8 @@ $("lf").addEventListener("submit", async e => {
   try { await signInWithEmailAndPassword(auth, name + "@prg.local", $("lp").value); $("lp").value = ""; }
   catch (err) { $("lm").textContent = err.code === "auth/network-request-failed" ? "مفيش اتصال بالنت" : "اسم المستخدم أو الباسورد غلط"; }
 });
+$("meBtn").onclick = e => { e.stopPropagation(); $("meMenu").hidden = !$("meMenu").hidden; };
+document.addEventListener("click", () => { $("meMenu").hidden = true; });
 $("out").onclick = () => { if (confirmLeave()) { dirty = false; signOut(auth); } };
 
 onAuthStateChanged(auth, async u => {
@@ -465,7 +486,7 @@ onAuthStateChanged(auth, async u => {
   readOnly = false;                       // the admin can add and edit days too
   document.body.classList.toggle("ro", readOnly);
   me = { uid: u.uid, name: u.email === ADMIN ? "الأدمن" : (a.displayName || u.email.split("@")[0]).trim() };
-  $("who").textContent = me.name + (readOnly ? " (عرض بس)" : "");
+  $("meBtn").textContent = "👤 " + me.name + (readOnly ? " (عرض بس)" : "") + " ▾";
   $("login").hidden = true; $("app").hidden = false;
   if (a.mustChange === true) openPw(true);
   loadSharedLists();
