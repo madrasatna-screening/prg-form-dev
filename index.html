@@ -969,6 +969,32 @@ pdfBtn?.addEventListener("click", async () => {
   } catch (err) { alert("معرفتش أجهز الـ PDF. اتأكد من النت وجرّب تاني."); }
   pdfBtn.textContent = PDF_TXT; pdfBtn.disabled = false;
 });
+/* ---------- link to the shooting log ---------- */
+let shootCache = null, shootAt = 0;
+async function shootEps(fresh) {          // code -> episode row of the shooting log
+  if (!fresh && shootCache && Date.now() - shootAt < 60000) return shootCache;
+  const snap = await getDocs(collection(db, "shoots"));
+  const m = {};
+  snap.docs.forEach(x => { (x.data().eps || []).forEach(e => { if (e.code) m[e.code] = e; }); });
+  shootCache = m; shootAt = Date.now(); return m;
+}
+/* fill the presenter from the shooting log once the code is known (only when the box is empty or was filled by us) */
+let autoPres = "", lastLook = "";
+async function prefillPresenter() {
+  const code = (document.querySelector('[data-k="desc1"]')?.value || "").trim();
+  const pIn = document.querySelector('[data-k="presenter"]');
+  if (!code || !pIn || pIn.disabled || code === lastLook || !auth.currentUser) return;
+  let m; try { m = await shootEps(); } catch (e) { return; }
+  lastLook = code;
+  const e = m[code]; if (!e || !e.presenter) return;
+  const cur = pIn.value.trim();
+  if (cur && cur !== autoPres) return;
+  pIn.value = e.presenter; autoPres = e.presenter;
+  pIn.dispatchEvent(new Event("input", { bubbles: true }));
+}
+document.addEventListener("change", e => { if (e.target.closest && e.target.closest('[data-k="ptype"],[data-k="grade"],[data-k="subject"],[data-k="episode"],[data-k="desc1"]')) setTimeout(prefillPresenter, 0); });
+document.addEventListener("input", e => { if (e.target.closest && e.target.closest('[data-k="grade"],[data-k="subject"],[data-k="episode"],[data-k="desc1"]')) setTimeout(prefillPresenter, 300); });
+
 /* "تسليم للمكتبة": this is what counts as a delivery and sends it to the library */
 subBtn?.addEventListener("click", async () => {
   const u = auth.currentUser;
@@ -995,6 +1021,19 @@ subBtn?.addEventListener("click", async () => {
     pm = ""; try { pm = await precheck(u, d); } catch (e) {}
   }
   if (pm) { alert(pm.replace(/^RETAKE\|/, "")); return; }
+  /* check against the shooting log: not shot yet, or a different presenter */
+  d.noShoot = false; d.presenterMismatch = false; d.shootPresenter = "";
+  let shot; try { shot = (await shootEps(true))[d.code] || null; } catch (e) { shot = undefined; }   // undefined = couldn't check
+  if (shot === null) {
+    if (!confirm("⚠️ الحلقة دي مش متسجلة في سجل التصوير:\n" + d.code + "\n\nمتأكد إنها اتصورت؟\nلو دوست «OK» هتتسلّم، وهتظهر للأدمن إنها اتسلّمت من غير تسجيل تصوير.")) return;
+    d.noShoot = true;
+  } else if (shot && shot.presenter && d.presenter && shot.presenter.trim() !== d.presenter.trim()) {
+    const useLog = confirm("المقدم في سجل التصوير «" + shot.presenter + "»، وإنت كاتب «" + d.presenter + "».\n\nمين الصح؟\n• «OK» = اللي في سجل التصوير (الاسم هيتصلّح لوحده)\n• «Cancel» = اللي أنا كاتبه (هيتسلّم كده، ويظهر للأدمن إن فيه اختلاف)");
+    if (useLog) {
+      d.presenter = shot.presenter; if (d.form) d.form.presenter = shot.presenter;
+      const pIn = document.querySelector('[data-k="presenter"]'); if (pIn) { pIn.value = shot.presenter; pIn.dispatchEvent(new Event("input", { bubbles: true })); }
+    } else { d.presenterMismatch = true; d.shootPresenter = shot.presenter; }
+  }
   if (!confirm("تسلّم الحلقة دي للمكتبة؟\n" + d.code)) return;
   subBtn.disabled = true; subBtn.textContent = "⏳ جاري التسليم…";
   try { await record(u, d); done("✓ اتسلّمت للمكتبة"); setTimeout(() => document.getElementById("yesNew")?.click(), 400); }
