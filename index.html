@@ -871,10 +871,16 @@ function fullForm() {
   return f;
 }
 
+/* the same code comes back every term, so the term is part of the record's id:
+   first term (and older deliveries) = the code itself, second term = code~T2, summer = code~S */
+const TERM1 = "التيرم الأول";
+const termKey = t => t === "التيرم الثاني" ? "T2" : t === "الصيف" ? "S" : "";
+const subId = (code, term) => encodeURIComponent(code) + (termKey(term) ? "~" + termKey(term) : "");
+
 /* one record per person per code; printing again only bumps the counter */
 async function record(u, d) {
   const username = u.email.split("@")[0];
-  const ref = doc(db, "submissions", encodeURIComponent(d.code));
+  const ref = doc(db, "submissions", subId(d.code, d.term));
   const snap = await getDoc(ref);
   if (!snap.exists()) {
     await setDoc(ref, { ...d, uid: u.uid, username, ts: serverTimestamp(), lastPrintedAt: serverTimestamp(), prints: 1, status: "submitted", round: 0, history: [{ n: 1, at: Date.now() }] });
@@ -886,17 +892,17 @@ async function record(u, d) {
 }
 /* returns a message when this delivery can't be saved right now, "" when it can */
 /* a retake is delivered under a new code: CODE_R1, CODE_R2, … (the first one not delivered yet) */
-async function nextRetakeCode(code) {
+async function nextRetakeCode(code, term) {
   const base = code.replace(/_R\d+$/, "");
   for (let n = 1; n <= 50; n++) {
     const c = base + "_R" + n;
-    try { if (!(await getDoc(doc(db, "submissions", encodeURIComponent(c)))).exists()) return c; }
+    try { if (!(await getDoc(doc(db, "submissions", subId(c, term)))).exists()) return c; }
     catch (e) { if (!e || e.code !== "permission-denied") throw e; }   // someone else's delivery: taken
   }
   throw new Error("too many retakes");
 }
 async function precheck(u, d) {
-  const ref = doc(db, "submissions", encodeURIComponent(d.code));
+  const ref = doc(db, "submissions", subId(d.code, d.term));
   let snap;
   try { snap = await getDoc(ref); }
   catch (e) { if (e && e.code === "permission-denied") return "RETAKE|⚠️ الكود ده اتسلّم قبل كده من منتج تاني، ومينفعش يتسلّم تاني.\n" + d.code; throw e; }
@@ -986,28 +992,29 @@ pdfBtn?.addEventListener("click", async () => {
 });
 /* ---------- link to the shooting log ---------- */
 let shootCache = null, shootAt = 0;
-async function shootEps(fresh) {          // code -> episode row of the shooting log
+async function shootEps(fresh) {          // "code|term" -> episode row of the shooting log
   if (!fresh && shootCache && Date.now() - shootAt < 60000) return shootCache;
   const snap = await getDocs(collection(db, "shoots"));
   const m = {};
-  snap.docs.forEach(x => { (x.data().eps || []).forEach(e => { if (e.code) m[e.code] = e; }); });
+  snap.docs.forEach(x => { const t = x.data().term || TERM1; (x.data().eps || []).forEach(e => { if (e.code) m[e.code + "|" + t] = e; }); });
   shootCache = m; shootAt = Date.now(); return m;
 }
 /* fill the presenter from the shooting log once the code is known (only when the box is empty or was filled by us) */
 let autoPres = "", lastLook = "";
 async function prefillPresenter() {
   const code = (document.querySelector('[data-k="desc1"]')?.value || "").trim();
+  const key = code + "|" + ((document.querySelector('[data-k="term"]')?.value || "").trim() || TERM1);
   const pIn = document.querySelector('[data-k="presenter"]');
-  if (!code || !pIn || pIn.disabled || code === lastLook || !auth.currentUser) return;
+  if (!code || !pIn || pIn.disabled || key === lastLook || !auth.currentUser) return;
   let m; try { m = await shootEps(); } catch (e) { return; }
-  lastLook = code;
-  const e = m[code]; if (!e || !e.presenter) return;
+  lastLook = key;
+  const e = m[key]; if (!e || !e.presenter) return;
   const cur = pIn.value.trim();
   if (cur && cur !== autoPres) return;
   pIn.value = e.presenter; autoPres = e.presenter;
   pIn.dispatchEvent(new Event("input", { bubbles: true }));
 }
-document.addEventListener("change", e => { if (e.target.closest && e.target.closest('[data-k="ptype"],[data-k="grade"],[data-k="subject"],[data-k="episode"],[data-k="desc1"]')) setTimeout(prefillPresenter, 0); });
+document.addEventListener("change", e => { if (e.target.closest && e.target.closest('[data-k="ptype"],[data-k="grade"],[data-k="subject"],[data-k="episode"],[data-k="desc1"],[data-k="term"]')) setTimeout(prefillPresenter, 0); });
 document.addEventListener("input", e => { if (e.target.closest && e.target.closest('[data-k="grade"],[data-k="subject"],[data-k="episode"],[data-k="desc1"]')) setTimeout(prefillPresenter, 300); });
 
 /* "تسليم للمكتبة": this is what counts as a delivery and sends it to the library */
@@ -1030,7 +1037,7 @@ subBtn?.addEventListener("click", async () => {
   let pm = ""; try { pm = await precheck(u, d); } catch (e) {}
   if (pm.startsWith("RETAKE|")) {
     if (!confirm("⚠️ الحلقة دي اتسلّمت قبل كده:\n" + d.code + "\n\nهل دي إعادة تصوير؟\nلو دوست «OK» هتتسلّم بكود جديد في آخره _R1 (أو الرقم اللي بعده).")) { alert(pm.slice(7)); return; }
-    let nc = ""; try { nc = await nextRetakeCode(d.code); } catch (e) { alert("مقدرتش أجهّز كود الإعادة. اتأكد من النت وجرّب تاني."); return; }
+    let nc = ""; try { nc = await nextRetakeCode(d.code, d.term); } catch (e) { alert("مقدرتش أجهّز كود الإعادة. اتأكد من النت وجرّب تاني."); return; }
     d.code = nc; if (d.form) d.form.desc1 = nc;
     const dIn = document.querySelector('[data-k="desc1"]'); if (dIn) { dIn.value = nc; dIn.dispatchEvent(new Event("input", { bubbles: true })); }
     pm = ""; try { pm = await precheck(u, d); } catch (e) {}
@@ -1038,9 +1045,9 @@ subBtn?.addEventListener("click", async () => {
   if (pm) { alert(pm.replace(/^RETAKE\|/, "")); return; }
   /* check against the shooting log: not shot yet, or a different presenter */
   d.noShoot = false; d.presenterMismatch = false; d.shootPresenter = "";
-  let shot; try { shot = (await shootEps(true))[d.code] || null; } catch (e) { shot = undefined; }   // undefined = couldn't check
+  let shot; try { shot = (await shootEps(true))[d.code + "|" + (d.term || TERM1)] || null; } catch (e) { shot = undefined; }   // undefined = couldn't check
   if (shot === null) {
-    if (!confirm("⚠️ الحلقة دي مش متسجلة في سجل التصوير:\n" + d.code + "\n\nمتأكد إنها اتصورت؟\nلو دوست «OK» هتتسلّم، وهتظهر للأدمن إنها اتسلّمت من غير تسجيل تصوير.")) return;
+    if (!confirm("⚠️ الحلقة دي مش متسجلة في سجل التصوير:\n" + d.code + " (" + (d.term || TERM1) + ")\n\nمتأكد إنها اتصورت؟\nلو دوست «OK» هتتسلّم، وهتظهر للأدمن إنها اتسلّمت من غير تسجيل تصوير.")) return;
     d.noShoot = true;
   } else if (shot && shot.presenter && d.presenter && shot.presenter.trim() !== d.presenter.trim()) {
     const useLog = confirm("المقدم في سجل التصوير «" + shot.presenter + "»، وإنت كاتب «" + d.presenter + "».\n\nمين الصح؟\n• «OK» = اللي في سجل التصوير (الاسم هيتصلّح لوحده)\n• «Cancel» = اللي أنا كاتبه (هيتسلّم كده، ويظهر للأدمن إن فيه اختلاف)");
@@ -1464,7 +1471,7 @@ function renderList() {
   tbl.innerHTML = "<table><tr><th>التاريخ</th><th>الكود</th><th>" + (libMode ? "المنتج" : "القناة") + "</th><th>الحالة</th><th>المراجعات</th><th></th></tr>"
     + list.map(r => {
       const s = LABEL[r.status] ? r.status : "submitted";
-      return `<tr><td dir="ltr">${esc(fmt(r.last || r.date))}</td><td class="c">${esc(r.code)}</td><td>${esc(libMode ? r.producer : r.channel)}</td>`
+      return `<tr><td dir="ltr">${esc(fmt(r.last || r.date))}</td><td class="c">${esc(r.code)}${r.term && r.term !== "التيرم الأول" ? '<br><small dir="rtl">' + esc(r.term) + "</small>" : ""}</td><td>${esc(libMode ? r.producer : r.channel)}</td>`
            + `<td><span class="st ${s}">${LABEL[s]}</span></td><td>${esc(r.round || 0)}</td>`
            + `<td><button type="button" data-open="${esc(r.id)}">${libMode && isWait(r) ? "مشاهدة" : "فتح"}</button></td></tr>`;
     }).join("") + "</table>";
@@ -2111,7 +2118,7 @@ onAuthStateChanged(auth, u => {
       stopList = onSnapshot(query(collection(db, "submissions"), where("uid", "==", u.uid)), snap => {
         rows = snap.docs.map(d => { const x = d.data(); return { id: d.id, ...x, date: x.ts && x.ts.toDate ? x.ts.toDate() : null }; })
           .sort((a, b) => (b.date || 0) - (a.date || 0));
-        setBtn(rows.filter(r => r.status === "changes").length);   /* red number = deliveries waiting for his fixes */ if (firstLoad) { firstLoad = false; if (!openId) { const cd = (document.querySelector('[data-k="desc1"]') || {}).value; if (cd && rows.some(r => r.code === cd)) document.getElementById("yesNew")?.click(); } }
+        setBtn(rows.filter(r => r.status === "changes").length);   /* red number = deliveries waiting for his fixes */ if (firstLoad) { firstLoad = false; if (!openId) { const cd = (document.querySelector('[data-k="desc1"]') || {}).value; const tm = ((document.querySelector('[data-k="term"]') || {}).value || "التيرم الأول"); if (cd && rows.some(r => r.code === cd && (r.term || "التيرم الأول") === tm)) document.getElementById("yesNew")?.click(); } }
         renderList(); notifRefresh();
       }, () => {});
     }
