@@ -46,6 +46,8 @@
   <header>
     <h1>لوحة الأدمن – تسليمات الحلقات</h1>
     <a class="btn" href="index.html">الاستمارة</a>
+    <a class="btn" href="dashboard.html">📊 متابعة الحلقات</a>
+    <a class="btn" href="shoot.html">🎬 سجل التصوير</a>
     <button class="btn" id="out">تسجيل خروج</button>
   </header>
   <main>
@@ -83,7 +85,7 @@
           <div><label>اسم المستخدم (إنجليزي)</label><input id="nu" dir="ltr" autocapitalize="none" placeholder="ahmed"></div>
           <div><label>الباسورد (6 حروف على الأقل)</label><input id="np" dir="ltr"></div>
           <div><label>الاسم بالعربي (بيظهر في خانة المنتج)</label><input id="nn" placeholder="أحمد ضياء"></div>
-          <div><label>الدور</label><select id="nr"><option value="producer">منتج</option><option value="library">مشاهد (مكتبة)</option></select></div>
+          <div><label>الدور</label><select id="nr"><option value="producer">منتج</option><option value="library">مشاهد (مكتبة)</option><option value="shoot">منتج تصوير</option></select></div>
           <button class="btn p" type="submit">إضافة</button>
         </form>
         <div class="msg" id="um"></div>
@@ -331,7 +333,7 @@ async function loadUsers() {
   const snap = await getDocs(collection(db, "allowed"));
   const list = snap.docs.map(d => ({ uid: d.id, ...d.data() })).sort((a, b) => String(a.username).localeCompare(b.username));
   $("ut").innerHTML = "<tr><th>المستخدم</th><th>الاسم</th><th>الدور</th><th>غيّر الباسورد المؤقت؟</th><th></th></tr>"
-    + list.map(u => `<tr><td>${esc(u.username)}</td><td>${esc(u.displayName || "")}</td><td><select data-role="${esc(u.uid)}"><option value="producer"${u.role === "library" ? "" : " selected"}>منتج</option><option value="library"${u.role === "library" ? " selected" : ""}>مشاهد (مكتبة)</option></select></td><td>${u.mustChange ? "لسه" : "أيوه"}</td><td><button class="btn d" data-stop="${esc(u.uid)}">إيقاف</button></td></tr>`).join("");
+    + list.map(u => `<tr><td>${esc(u.username)}</td><td>${esc(u.displayName || "")}</td><td><select data-role="${esc(u.uid)}"><option value="producer"${u.role === "library" || u.role === "shoot" ? "" : " selected"}>منتج</option><option value="library"${u.role === "library" ? " selected" : ""}>مشاهد (مكتبة)</option><option value="shoot"${u.role === "shoot" ? " selected" : ""}>منتج تصوير</option></select></td><td>${u.mustChange ? "لسه" : "أيوه"}</td><td><button class="btn d" data-stop="${esc(u.uid)}">إيقاف</button></td></tr>`).join("");
 }
 $("ut").addEventListener("change", async e => {
   const s = e.target.closest("select[data-role]"); if (!s) return;
