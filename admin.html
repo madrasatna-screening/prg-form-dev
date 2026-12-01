@@ -64,7 +64,7 @@
           <div><label>إلى تاريخ</label><input type="date" id="fto"></div>
           <div><label>المستخدم</label><select id="fu"><option value="">الكل</option></select></div>
           <div><label>بحث</label><input id="fq" placeholder="كود / منتج / مقدم"></div>
-          <div><label>الحالة</label><select id="fs"><option value="">الكل</option><option value="submitted">منتظرة المشاهدة</option><option value="changes">فيها ملاحظات</option><option value="fixed">تم التعديل</option><option value="approved">صالحة للإذاعة</option></select></div>
+          <div><label>الحالة</label><select id="fs"><option value="">الكل</option><option value="submitted">تم التسليم</option><option value="changes">فيها ملاحظات</option><option value="fixed">تم التعديل</option><option value="approved">صالحة للإذاعة</option></select></div>
           <div><label>عدد المراجعات</label><select id="fr"><option value="">الكل</option><option value="0">من غير مراجعة</option><option value="1">مراجعة واحدة</option><option value="2">مراجعتين</option><option value="3">3 فأكتر</option></select></div>
           <button class="btn" id="fall">كل التواريخ</button>
           <button class="btn p" id="csv">⬇️ تنزيل Excel</button>
@@ -273,7 +273,7 @@ function fmtMin(m) {
   const d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60;
   return d ? d + " يوم" + (h ? " و" + h + " ساعة" : "") : h ? h + " ساعة" + (mm ? " و" + mm + " دقيقة" : "") : mm + " دقيقة";
 }
-const ST = { submitted: "منتظرة المشاهدة", changes: "فيها ملاحظات", fixed: "تم التعديل", approved: "صالحة للإذاعة" };
+const ST = { submitted: "تم التسليم", changes: "فيها ملاحظات", fixed: "تم التعديل", approved: "صالحة للإذاعة" };
 const ORD = ["الأولى", "الثانية", "الثالثة", "الرابعة", "الخامسة", "السادسة", "السابعة", "الثامنة", "التاسعة", "العاشرة"];
 async function showLog(id) {
   const r = all.find(x => x.id === id); if (!r) return;
