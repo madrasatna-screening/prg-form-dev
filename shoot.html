@@ -209,7 +209,7 @@ let model = null, dirty = false;
 
 function blankEp() {
   return { ptype: PTYPES[0].name, grade: "", subject: "", episode: "", presenter: "", director: "",
-           producer: me && PRODUCERS.includes(me.name) ? me.name : "", retake: false, retakeOf: "", savedCode: "" };
+           producer: me && PRODUCERS.includes(me.name) ? me.name : "", retake: false, retakeOf: "", retakeNo: 0, savedBase: "" };
 }
 function usedDays(studio) { return Object.values(shoots).filter(s => s.studio === studio).map(s => s.day); }
 function firstFreeDay(studio) { const u = new Set(usedDays(studio)); let d = 1; while (u.has(d)) d++; return d; }
@@ -225,19 +225,30 @@ function openDay(id) {
   const s = shoots[id]; if (!s) return;
   curId = id; dirty = false; tab = s.studio;
   model = { studio: s.studio, day: s.day, date: s.date || "", channel: s.channel || "", notes: s.notes || "",
-            eps: (s.eps || []).map(e => ({ ...e, savedCode: e.code || "" })) };
+            eps: (s.eps || []).map(e => ({ ...e, savedBase: e.baseCode || e.code || "" })) };
   render();
 }
 const confirmLeave = () => !dirty || confirm("فيه تعديلات لسه ما اتحفظتش. تسيبها؟");
 
-/* a code shot before, in another day: where */
-function shotElsewhere(code) {
+/* an episode shot before on another day (as itself or as an earlier retake):
+   where it was last shot, and the next retake number (_R1, _R2, …) */
+function shotElsewhere(base) {
+  let where = "", next = 0;
+  const re = new RegExp("^" + base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:_R(\\d+))?$");
   for (const s of Object.values(shoots)) {
     if (idOf(s.studio, s.day) === curId) continue;
-    if ((s.eps || []).some(e => e.code === code)) return label(s);
+    (s.eps || []).forEach(e => { const m = re.exec(e.code || ""); if (m) { where = label(s); next = Math.max(next, (m[1] ? +m[1] : 0) + 1); } });
   }
-  return "";
+  return { where, next };
 }
+function markRetake(ep) {
+  const base = codeOf(ep);
+  if (base === ep.savedBase) return;
+  const w = base ? shotElsewhere(base) : { where: "", next: 0 };
+  ep.retake = !!w.where; ep.retakeOf = w.where; ep.retakeNo = w.next;
+}
+/* the code that is saved and delivered: a retake gets _R1, _R2, … */
+const finalCode = e => { const b = codeOf(e); return b && e.retake && e.retakeNo ? b + "_R" + e.retakeNo : b; };
 
 /* ---------- render ---------- */
 function renderSide() {
@@ -273,7 +284,7 @@ function renderEps() {
   $("eps").innerHTML = model.eps.map((e, i) => {
     const t = PTYPES.find(p => p.name === e.ptype) || PTYPES[0];
     const grades = GRADES[ch] || ALL_GRADES, subs = t.extra ? SUBJECTS.concat(NMOZG_SUBJECTS) : SUBJECTS;
-    const code = codeOf(e), dis = readOnly ? "disabled" : "";
+    const code = finalCode(e), dis = readOnly ? "disabled" : "";
     return `<tr data-i="${i}" class="${e.retake ? "retake" : ""}">
       <td>${i + 1}</td>
       <td><select data-f="ptype" ${dis}>${opts(PTYPES.map(p => p.name), e.ptype, false)}</select></td>
@@ -292,8 +303,8 @@ function renderEps() {
 function renderWarn() {
   const r = model.eps.filter(e => e.retake);
   $("warn").hidden = !r.length;
-  $("warn").innerHTML = r.length ? "<b>⚠️ حلقات اتصورت قبل كده، وهتتسجّل كـ «إعادة»:</b><br>" +
-    r.map(e => `<span class="code">${esc(codeOf(e))}</span> ← ${esc(e.retakeOf)}`).join("<br>") : "";
+  $("warn").innerHTML = r.length ? "<b>⚠️ حلقات اتصورت قبل كده، وهتتسجّل كـ «إعادة» بكود جديد (المنتج يسلّمها بالكود الجديد):</b><br>" +
+    r.map(e => `<span class="code">${esc(codeOf(e))}</span> اتصورت في ${esc(e.retakeOf)} ← الكود الجديد <span class="code">${esc(finalCode(e))}</span>`).join("<br>") : "";
 }
 function render() { renderSide(); renderHead(); renderEps(); }
 
@@ -309,8 +320,7 @@ $("eps").addEventListener("change", e => {
   const i = +el.closest("tr").dataset.i, ep = model.eps[i];
   ep[el.dataset.f] = el.value.trim();
   if (el.dataset.f === "ptype") { const t = PTYPES.find(p => p.name === ep.ptype); if (!t.extra && NMOZG_SUBJECTS.includes(ep.subject)) ep.subject = ""; }
-  const code = codeOf(ep);
-  if (code !== ep.savedCode) { const w = code ? shotElsewhere(code) : ""; ep.retake = !!w; ep.retakeOf = w; }
+  markRetake(ep);
   touch(); renderEps();
 });
 $("eps").addEventListener("click", e => {
@@ -325,7 +335,7 @@ $("addEp").onclick = () => {
   if (last) { n.ptype = last.ptype; n.grade = last.grade; n.subject = last.subject; n.presenter = last.presenter; n.director = last.director; n.producer = last.producer || n.producer;
               if (/^\d+$/.test(last.episode)) n.episode = String(+last.episode + 1); }
   model.eps.push(n);
-  const code = codeOf(n); if (code) { const w = shotElsewhere(code); n.retake = !!w; n.retakeOf = w; }
+  markRetake(n);
   touch(); renderEps();
 };
 $("stabs").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (!b) return; tab = +b.dataset.tab; renderSide(); });
@@ -347,12 +357,12 @@ $("save").onclick = async () => {
     if (need.length) miss.push("الحلقة رقم " + (m.eps.indexOf(e) + 1) + ": " + need.join("، "));
   });
   if (miss.length) { alert("لازم تكمّل البيانات دي قبل الحفظ:\n\n- " + miss.join("\n- ")); return; }
-  const codes = eps.map(codeOf), dup = codes.find((c, i) => codes.indexOf(c) !== i);
+  const codes = eps.map(codeOf), dup = codes.find((c, i) => codes.indexOf(c) !== i);   // same episode twice in one day
   if (dup) { alert("الحلقة " + dup + " متكررة في نفس اليوم. امسح واحدة منهم."); return; }
   const id = curId || idOf(m.studio, m.day);
   const data = {
     studio: m.studio, day: m.day, date: m.date, channel: m.channel, notes: m.notes,
-    eps: eps.map(e => ({ code: codeOf(e), ptype: e.ptype, grade: e.grade, subject: e.subject, episode: String(e.episode),
+    eps: eps.map(e => ({ code: finalCode(e), baseCode: codeOf(e), retakeNo: e.retake ? e.retakeNo : 0, ptype: e.ptype, grade: e.grade, subject: e.subject, episode: String(e.episode),
                          presenter: e.presenter, director: e.director, producer: e.producer, retake: !!e.retake, retakeOf: e.retakeOf || "" })),
     lastBy: me.name, lastByUid: me.uid, lastAt: serverTimestamp()
   };
@@ -365,7 +375,7 @@ $("save").onclick = async () => {
       await updateDoc(doc(db, "shoots", id), data);
     }
     curId = id; dirty = false; tab = m.studio;
-    model.eps = data.eps.map(e => ({ ...e, savedCode: e.code }));
+    model.eps = data.eps.map(e => ({ ...e, savedBase: e.baseCode }));
     $("save").textContent = "✓ اتحفظ";
     setTimeout(() => { $("save").textContent = "💾 حفظ اليوم"; }, 2000);
   } catch (err) {
