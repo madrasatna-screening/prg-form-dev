@@ -1,6 +1,7 @@
 /* One navigation bar for the admin, the same on every page:
    التسليمات · متابعة الحلقات · سجل التصوير · الاستمارة
    It shows only while the admin is signed in; everyone else never sees it. */
+import "./datefmt.js";   // every date box shows day/month/year
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 
