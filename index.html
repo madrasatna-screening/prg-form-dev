@@ -459,7 +459,7 @@
     });
     if(!PTYPES.length) BASE_PTYPES.forEach(t=>PTYPES.push(t));
     ptypeSel.innerHTML = PTYPES.map((t,i)=>`<option value="${i}">${esc(t.name)}</option>`).join("");
-    ptypeSel.value = PTYPES[+keep] ? keep : "0";
+    ptypeSel.value = (keep !== "" && PTYPES[+keep]) ? keep : "0";   // an empty value would leave the box blank
   }
   loadPtypes();
   const ptype = ()=> PTYPES[+ptypeSel.value] || PTYPES[0];
@@ -610,6 +610,7 @@
       const old = {"الصف الثالث الإعدادي-النماذج الاسترشادية":[1,"الصف الثالث الإعدادي"],"دليل المعلم":[2,""],"أذاكر لأولادي ازاي":[3,""]}[data.grade];
       if(old){ ptypeSel.value = String(old[0]); gradeIn.value = old[1]; }
     }
+    if(ptypeSel.selectedIndex < 0) ptypeSel.value = "0";        // older copies saved with an empty program
     lastAuto = autoDesc();
     ["grade","subject"].forEach(k=>{ if($k(k).value==="__m") $k(k).value = (data && data[k+"Manual"]) || ""; });
     renderChecks(); sync();
@@ -880,7 +881,7 @@ function collect() {
   const pt = document.querySelector('[data-k="ptype"]');
   return {
     env: "dev", code: val("desc1"), channel: val("channel"),
-    programType: pt && pt.selectedIndex >= 0 ? pt.options[pt.selectedIndex].text : "",
+    programType: pt && pt.selectedIndex >= 0 ? pt.options[pt.selectedIndex].text : (pt && pt.options[0] ? pt.options[0].text : ""),
     grade: val("grade"), subject: val("subject"), episode: val("episode"),
     producer: val("producer"), presenter: val("presenter"), term: val("term"),
     receivingDate: val("recvDate"), broadcastDate: val("bcDate"),
