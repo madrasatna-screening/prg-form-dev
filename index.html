@@ -162,7 +162,7 @@
   <h1>استمارة تسليم الحلقات – PRG Screening Report</h1>
   <span class="saved" id="savedNote"></span>
   <button class="btn" id="btnLists">⚙️ تعديل القوائم</button>
-  <button class="btn danger" id="btnNew">🗒️ استمارة جديدة</button>
+  <button class="btn" id="btnNew">🗒️ استمارة جديدة</button>
   <button class="btn primary" id="btnPrint" style="display:none">🖨️ طباعة</button>
   <button class="btn" id="btnSubmit" style="background:#1d7a3a">📤 تسليم للمكتبة</button>
   
@@ -508,6 +508,19 @@
     $k("program").value = parts.join(" – ");
   }
   $k("channel").addEventListener("change", updateGrades);
+  // the channel follows from the grade (primary = مدرستنا 1, preparatory = مدرستنا 2), unless a channel was picked by hand
+  let autoCh = "";
+  function chFromGrade(){
+    const ch = $k("channel"), g = gradeIn.value;
+    const want = /الابتدائي/.test(g) ? "مدرستنا 1" : /الإعدادي/.test(g) ? "مدرستنا 2" : "";
+    if(!want || ch.value === want) return;
+    if(ch.value && ch.value !== autoCh) return;
+    if(![...ch.options].some(o=> o.value === want)) return;
+    ch.value = want; autoCh = want;
+    ch.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  gradeIn.addEventListener("change", chFromGrade);
+  gradeIn.addEventListener("input", chFromGrade);
 
   /* ---------- add print-value spans after every field ---------- */
   const fields = [...document.querySelectorAll("[data-k]")];
@@ -699,12 +712,15 @@
   window.addEventListener("beforeprint", sync);
 
   const dlgC = document.getElementById("dlgConfirm");
-  document.getElementById("btnNew").onclick = ()=> dlgC.showModal();
+  // nothing typed yet (only what fills itself in): start fresh without asking
+  const formEmpty = ()=> fields.every(el=> ["producer","term"].includes(el.dataset.k) || (el.dataset.k === "ptype" && el.value === "0") || !String(el.value||"").trim())
+    && checks.every(c=> !c);
+  document.getElementById("btnNew").onclick = ()=> { if(formEmpty()) document.getElementById("yesNew").click(); else dlgC.showModal(); };
   document.getElementById("noNew").onclick = ()=> dlgC.close();
   document.getElementById("yesNew").onclick = ()=>{
     fields.forEach(el=> el.value = ""); ptypeSel.value = "0"; updateGrades();
-    checks = [false,false,false,false,false];
-    renderChecks(); sync(); save(); dlgC.close();
+    checks = [false,false,false,false,false]; autoCh = "";
+    renderChecks(); fillTerm(); sync(); save(); dlgC.close();
     window.scrollTo(0,0);
   };
 
@@ -758,7 +774,14 @@
     }
   };
 
+  /* the term starts on the last one picked on this device (it can still be changed) */
+  function fillTerm(){
+    const t = $k("term"), v = store.get("prgdev_last_term", "");
+    if(t && !t.value && v && [...t.options].some(o=> o.value === v)){ t.value = v; sync(); save(); }
+  }
+  $k("term").addEventListener("change", ()=>{ if($k("term").value) store.set("prgdev_last_term", $k("term").value); });
   load();
+  fillTerm();
 })();
 </script>
   <!-- ===== تسجيل الدخول وتسجيل التسليمات (Firebase) ===== -->
@@ -1439,7 +1462,7 @@ const ADMIN = "admin@prg.local";
 const LS_DRAFT = "prgdev_draft_v1", LS_OPEN = "prgdev_open";
 const CATS = ["Audio", "Video", "Content", "Graphic"];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const LABEL = { submitted: "تم التسليم", changes: "فيه ملاحظات", fixed: "تم التعديل", approved: "صالحة للإذاعة" };
+const LABEL = { submitted: "منتظرة المشاهدة", changes: "فيه ملاحظات", fixed: "تم التعديل", approved: "صالحة للإذاعة" };
 const fmt = d => d ? d.toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "";
 const fmtD = d => d ? d.toLocaleDateString("en-GB") : "";
 const lsGet = k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
