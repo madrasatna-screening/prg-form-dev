@@ -251,10 +251,8 @@
   <div class="dlg-h">تعديل القوائم المنسدلة</div>
   <div class="dlg-b">
     <p class="hint">اكتب كل اختيار في سطر لوحده. القوائم بتتحفظ على الجهاز ده بس؛ علشان توصل لغيرك دوس «نزّل نسخة للمشاركة» وابعت الملف الجديد.</p>
-    <div><label>القنوات</label><textarea data-list-edit="channels"></textarea></div>
-    <div><label>التيرم</label><textarea data-list-edit="terms"></textarea></div>
-    <div><label>المنتجين</label><textarea data-list-edit="producers"></textarea></div>
     <div><label>المقدمين</label><textarea data-list-edit="presenters"></textarea></div>
+    <div><label>البرامج</label><textarea data-list-edit="ptypes"></textarea><p class="hint" style="margin:4px 0 0">برنامج جديد: اكتب اسمه في سطر. لو ليه كود في أول الوصف اكتبه بعد علامة | (مثال: دليل المعلم | Daleel)</p></div>
   </div>
   <div class="dlg-f">
     <button class="btn primary" id="saveLists">حفظ</button>
@@ -379,7 +377,7 @@
   labels.forEach((t,i)=>{
     const d = document.createElement("div");
     d.className = "ck";
-    d.innerHTML = `<span class="lbl" contenteditable="true" spellcheck="false" title="اضغط لتعديل الاسم"></span><span class="box" data-check="${i}"></span>`;
+    d.innerHTML = `<span class="lbl" contenteditable="false" spellcheck="false"></span><span class="box" data-check="${i}"></span>`;
     d.querySelector(".lbl").textContent = t;
     d.querySelector(".box").addEventListener("click", e=>{ toggleCheck(i); });
     d.addEventListener("click", e=>{ if(!e.target.classList.contains("lbl") && !e.target.classList.contains("box")) toggleCheck(i); });
@@ -441,13 +439,29 @@
   // program types and how their DESCRIPTION code is built
   //   lessons : Pri05_Arabic_Eps01          models : Prep03_Math_AR_Nmozg01
   //   Daleel  : Daleel_Pri05_Arabic_Eps01   Azaker : Azaker_Prep03_Science_EN_Eps01
-  const PTYPES = [
+  const BASE_PTYPES = [
     {name:"دروس المنهج",            prefix:"",       ep:"Eps"},
     {name:"النماذج الاسترشادية",     prefix:"",       ep:"Nmozg", extra:true},
     {name:"دليل المعلم",            prefix:"Daleel", ep:"Eps"},
     {name:"أذاكر لأولادي ازاي",      prefix:"Azaker", ep:"Eps"}
   ];
-  ptypeSel.innerHTML = PTYPES.map((t,i)=>`<option value="${i}">${esc(t.name)}</option>`).join("");
+  // the list actually offered: built-in types plus any added from "تعديل القوائم" (lines "name | code")
+  const PTYPES = [];
+  function loadPtypes(){
+    const src = (lists.ptypes && lists.ptypes.length) ? lists.ptypes : BASE_PTYPES.map(t=> t.prefix ? t.name+" | "+t.prefix : t.name);
+    const keep = ptypeSel.value;
+    PTYPES.length = 0;
+    src.forEach(line=>{
+      const [n, p] = String(line).split("|").map(s=>s.trim());
+      if(!n) return;
+      const b = BASE_PTYPES.find(t=>t.name===n);
+      PTYPES.push(b ? Object.assign({}, b, p!==undefined ? {prefix:p} : {}) : {name:n, prefix:p||"", ep:"Eps"});
+    });
+    if(!PTYPES.length) BASE_PTYPES.forEach(t=>PTYPES.push(t));
+    ptypeSel.innerHTML = PTYPES.map((t,i)=>`<option value="${i}">${esc(t.name)}</option>`).join("");
+    ptypeSel.value = PTYPES[+keep] ? keep : "0";
+  }
+  loadPtypes();
   const ptype = ()=> PTYPES[+ptypeSel.value] || PTYPES[0];
   // extra subjects offered with the guidance models (on top of the usual ones)
   const NMOZG_SUBJECTS = ["لغة فرنسية","لغة ألمانية","علوم فرنساوي","رياضيات فرنساوي","حاسب آلى عربي","حاسب آلى إنجليزي","حاسب آلى فرنساوي","تربية دينية إسلامية","تربية دينية مسيحية","تربية فنية"];
@@ -696,7 +710,7 @@
 
   const dlgL = document.getElementById("dlgLists");
   document.getElementById("btnLists").onclick = ()=>{
-    dlgL.querySelectorAll("[data-list-edit]").forEach(ta=> ta.value = (lists[ta.dataset.listEdit]||[]).join("\n"));
+    dlgL.querySelectorAll("[data-list-edit]").forEach(ta=> ta.value = (ta.dataset.listEdit === "ptypes" ? PTYPES.map(t=> t.prefix ? t.name+" | "+t.prefix : t.name) : (lists[ta.dataset.listEdit]||[])).join("\n"));
     dlgL.showModal();
   };
   document.getElementById("closeLists").onclick = ()=> dlgL.close();
@@ -704,7 +718,7 @@
     dlgL.querySelectorAll("[data-list-edit]").forEach(ta=>{
       lists[ta.dataset.listEdit] = ta.value.split("\n").map(s=>s.trim()).filter(Boolean);
     });
-    store.set(LS_LISTS, lists); fillOptions(); sync(); dlgL.close();
+    store.set(LS_LISTS, lists); loadPtypes(); fillOptions(); sync(); dlgL.close();
   };
 
   /* ---------- export a new copy of the app with the current lists built in ---------- */
@@ -1758,9 +1772,8 @@ let chkInit = false, vmark = "";
 // library: own handling of the title check boxes and the Accepted / Rejected boxes
 const checksEl = document.getElementById("checks");
 checksEl && checksEl.addEventListener("click", e => {
-  if (!libMode) return;
-  e.stopPropagation(); e.preventDefault();
-  if (!canEdit()) return;
+  e.stopPropagation(); e.preventDefault();      // only the library ticks the title boxes
+  if (!libMode || !canEdit()) return;
   const ck = e.target.closest(".ck"); if (!ck) return;
   const bx = ck.querySelector("[data-check]"); bx.textContent = bx.textContent.trim() ? "" : "✓";
 }, true);
@@ -1835,7 +1848,7 @@ function applyProdLock() {
   const on = !libMode && !!openId && !!sub && sub.status !== "changes";
   document.body.classList.toggle("prodlock", on);
   document.querySelectorAll("[data-k]").forEach(el => { el.disabled = libMode || on; });
-  document.querySelectorAll("#checks .lbl").forEach(l => { l.contentEditable = on ? "false" : "true"; });
+  document.querySelectorAll("#checks .lbl").forEach(l => { l.contentEditable = "false"; });
   const sb = document.getElementById("btnSubmit"); if (sb) sb.style.display = (libMode || on) ? "none" : "";
 }
 function paintBar() {
