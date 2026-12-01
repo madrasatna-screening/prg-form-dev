@@ -2015,6 +2015,7 @@ onAuthStateChanged(auth, u => {
   if (u.email === ADMIN) return;                  // the admin has his own dashboard
   stopRole = onSnapshot(doc(db, "allowed", u.uid), s => {
     const a = s.data() || {};
+    if (a.role === "shoot") { location.replace("shoot.html"); return; }   // shooting producers have their own page
     const lib = a.role === "library" && a.mustChange !== true;
     const name = (a.displayName || u.email.split("@")[0]).trim();
     viewerList = Array.isArray(a.viewers) ? a.viewers : [];
