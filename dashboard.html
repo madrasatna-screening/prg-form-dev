@@ -60,8 +60,6 @@
 <div id="app" hidden>
   <div class="toolbar">
     <h1>متابعة الحلقات – من التصوير للإذاعة</h1>
-    <a class="btn" href="admin.html">لوحة الأدمن</a>
-    <a class="btn" href="shoot.html">سجل التصوير</a>
     <button class="btn" id="reload">تحديث</button>
     <button class="btn p" id="csv">⬇️ تنزيل Excel</button>
     <button class="btn" id="wipe" hidden style="background:#a33">🗑️ مسح بيانات التجربة</button>
@@ -260,5 +258,6 @@ onAuthStateChanged(auth, async u => {
   else { $("app").hidden = true; $("login").hidden = false; }
 });
 </script>
+<script type="module" src="adminnav.js"></script>
 </body>
 </html>
