@@ -455,6 +455,7 @@ onAuthStateChanged(auth, async u => {
   $("who").textContent = me.name + (readOnly ? " (عرض بس)" : "");
   $("login").hidden = true; $("app").hidden = false;
   if (a.mustChange === true) openPw(true);
+  loadSharedLists();
   let first = true;
   stopShoots = onSnapshot(collection(db, "shoots"), snap => {
     shoots = {}; snap.docs.forEach(d => { shoots[d.id] = d.data(); });
@@ -462,6 +463,29 @@ onAuthStateChanged(auth, async u => {
     if (!dirty && curId && shoots[curId]) openDay(curId); else { renderSide(); if (!curId) renderHead(); else { const s = shoots[curId]; $("mLast").textContent = s ? fmtWho(s.lastBy, s.lastAt) : "—"; } }
   }, err => alert("مقدرتش أحمّل سجل التصوير (" + (err.code || err.message) + ")."));
 });
+
+/* the presenters and programs the admin keeps in the admin page («القوائم») */
+async function loadSharedLists() {
+  try {
+    const s = await getDoc(doc(db, "settings", "lists")); if (!s.exists()) return;
+    const x = s.data();
+    if (Array.isArray(x.presenters) && x.presenters.length) {
+      PRESENTERS.splice(0, PRESENTERS.length, ...x.presenters);
+      $("dlPresenters").innerHTML = PRESENTERS.map(p => `<option value="${esc(p)}">`).join("");
+    }
+    if (Array.isArray(x.ptypes) && x.ptypes.length) {
+      const base = PTYPES.slice(), out = [];
+      x.ptypes.forEach(line => {
+        const [n, p] = String(line).split("|").map(t => t.trim());
+        if (!n) return;
+        const b = base.find(t => t.name === n);
+        out.push(b ? Object.assign({}, b, p !== undefined ? { prefix: p } : {}) : { name: n, prefix: p || "", ep: "Eps" });
+      });
+      if (out.length) PTYPES.splice(0, PTYPES.length, ...out);
+    }
+    try { renderEps(); } catch (e) {}
+  } catch (e) { /* offline or no access: keep the built-in lists */ }
+}
 
 /* ---------- password change (forced on first login) ---------- */
 let forced = false;
