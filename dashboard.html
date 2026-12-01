@@ -31,6 +31,7 @@
   tr.late td{background:#fde8e6}
   tr.late td:first-child{box-shadow:inset -4px 0 0 #b3261e}
   .code{font-family:Consolas,Menlo,monospace;direction:ltr;unicode-bidi:isolate}
+  a.code{color:#1f5fbf;text-decoration:underline}
   .badge{display:inline-block;margin-right:6px;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;background:#6b2fb3;color:#fff}
   .chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600}
   .s-none{background:#eef0f2;color:#3a4552} .s-wait{background:#fdf1d6;color:#7a4a00}
@@ -60,7 +61,6 @@
 <div id="app" hidden>
   <div class="toolbar">
     <h1>متابعة الحلقات – من التصوير للإذاعة</h1>
-    <button class="btn" id="reload">تحديث</button>
     <button class="btn p" id="csv">⬇️ تنزيل Excel</button>
     <button class="btn" id="wipe" hidden style="background:#a33">🗑️ مسح بيانات التجربة</button>
     <button class="btn" id="out">خروج</button>
@@ -70,8 +70,9 @@
     <div class="filters">
       <label>الاستوديو<select id="fStudio"><option value="">الكل</option><option value="1">استوديو 1</option><option value="2">استوديو 2</option><option value="3">استوديو 3</option></select></label>
       <label>القناة<select id="fChannel"><option value="">الكل</option><option>مدرستنا 1</option><option>مدرستنا 2</option><option>مدرستنا 3</option></select></label>
-      <label>من<input type="date" id="fFrom"></label>
-      <label>لحد<input type="date" id="fTo"></label>
+      <label>من تاريخ<input type="date" id="fFrom"></label>
+      <label>إلى تاريخ<input type="date" id="fTo"></label>
+      <button class="btn" id="fAll" type="button">كل التواريخ</button>
       <label style="flex:1 1 220px">بحث<input type="search" id="fQ" placeholder="كود، مقدم، مخرج، منتج…" style="flex:1"></label>
       <span class="msg" id="msg"></span>
     </div>
@@ -88,7 +89,7 @@
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, collection, getDocs, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getFirestore, collection, getDocs, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBR-MeJoQ1MAIATbB9rW5ut14VXjixpM_c",
@@ -122,9 +123,20 @@ const ageText = n => n < 0 ? (n === -1 ? "بكرة" : "بعد " + (-n) + " أي�
 const dmy = ymd => ymd ? ymd.split("-").reverse().join("/") : "";
 const dShort = d => d ? d.getDate() + "/" + (d.getMonth() + 1) : "";
 
-async function load() {
+/* live: the page updates by itself whenever a shooting day or a delivery changes */
+let SH = null, SB = null, unsubs = [];
+function startLive() {
+  stopLive();
   $("msg").textContent = "جاري التحميل…";
-  const [sh, sb] = await Promise.all([getDocs(collection(db, "shoots")), getDocs(collection(db, "submissions"))]);
+  const fail = err => { $("msg").textContent = "مقدرتش أحمّل: " + (err.code || err.message); };
+  unsubs = [
+    onSnapshot(collection(db, "shoots"), s => { SH = s; if (SB) build(SH, SB); }, fail),
+    onSnapshot(collection(db, "submissions"), s => { SB = s; if (SH) build(SH, SB); }, fail)
+  ];
+}
+function stopLive() { unsubs.forEach(f => f()); unsubs = []; SH = SB = null; }
+
+function build(sh, sb) {
   // all deliveries of each code
   const subs = {};
   sb.docs.forEach(d => { const x = d.data(); if (x.code) (subs[x.code] = subs[x.code] || []).push(x); });
@@ -167,7 +179,7 @@ async function load() {
       st: x.status === "approved" ? "ok" : x.status === "changes" ? "changes" : "wait", days: 0, late: false });
   });
   rows.sort((a, b) => (b.date.localeCompare(a.date)) || (a.studio - b.studio) || (a.day - b.day));
-  $("msg").textContent = "";
+  if ($("msg").textContent === "جاري التحميل…") $("msg").textContent = "";
   render();
 }
 
@@ -185,7 +197,7 @@ function render() {
   const list = base.filter(r => match(r, pick));
   $("title").textContent = CARDS.find(c => c[0] === pick)[1] + " (" + list.length + ")";
   $("tb").innerHTML = list.length ? list.map(r => `<tr class="${r.late ? "late" : ""}">
-    <td><span class="code">${esc(r.code)}</span>${r.retake ? '<span class="badge">إعادة</span>' : ""}</td>
+    <td>${r.delivered ? `<a class="code" href="admin.html?code=${encodeURIComponent(r.code)}" title="افتح التسليم وسجله في لوحة الأدمن">${esc(r.code)}</a>` : `<span class="code">${esc(r.code)}</span>`}${r.retake ? '<span class="badge">إعادة</span>' : ""}</td>
     <td>${r.noshoot ? "— مش متسجلة في سجل التصوير" : `استوديو ${r.studio} · <span class="code">Day${pad(r.day)}</span> · ${esc(dmy(r.date))}`}</td>
     <td>${esc(r.channel)}</td>
     <td>${esc(r.presenter)}${r.mismatch ? `<br><span class="mm" title="اسم المقدم في التسليم مختلف عن سجل التصوير">⚠️ في التسليم: ${esc(r.subPres)}</span>` : ""}</td>
@@ -198,6 +210,7 @@ function render() {
 $("cards").addEventListener("click", e => { const b = e.target.closest("[data-k]"); if (!b) return; pick = b.dataset.k; render(); });
 ["fStudio", "fChannel", "fFrom", "fTo"].forEach(k => $(k).addEventListener("change", render));
 $("fQ").addEventListener("input", render);
+$("fAll").onclick = () => { $("fFrom").value = ""; $("fTo").value = ""; render(); };
 /* ---------- test site only: wipe the test data (REMOVE THIS BLOCK WHEN MOVING TO THE LIVE SITE) ---------- */
 const IS_DEV = location.pathname.includes("prg-form-dev");
 if (IS_DEV) $("wipe").hidden = false;
@@ -223,12 +236,10 @@ $("wipe").onclick = async () => {
       await deleteDoc(d.ref); $("msg").textContent = "جاري المسح… " + (++n) + " من " + total;
     }
     for (const d of sh.docs) { await deleteDoc(d.ref); $("msg").textContent = "جاري المسح… " + (++n) + " من " + total; }
-    await load().catch(() => {});
     $("msg").textContent = "✓ اتمسحت بيانات التجربة.";
   } catch (err) { $("msg").textContent = "المسح وقف بعد " + n + ": " + (err.code || err.message); }
 };
 
-$("reload").onclick = () => load().catch(err => { $("msg").textContent = "مقدرتش أحمّل: " + (err.code || err.message); });
 
 /* Excel opens a UTF-8 CSV with a BOM, Arabic included */
 $("csv").onclick = () => {
@@ -253,9 +264,9 @@ $("out").onclick = () => signOut(auth);
 onAuthStateChanged(auth, async u => {
   if (u && u.email === ADMIN) {
     $("login").hidden = true; $("app").hidden = false;
-    try { await load(); } catch (err) { $("msg").textContent = "مقدرتش أحمّل: " + (err.code || err.message); }
-  } else if (u) { $("lm").textContent = "الصفحة دي للأدمن بس."; await signOut(auth); }
-  else { $("app").hidden = true; $("login").hidden = false; }
+    startLive();
+  } else if (u) { stopLive(); $("lm").textContent = "الصفحة دي للأدمن بس."; await signOut(auth); }
+  else { stopLive(); $("app").hidden = true; $("login").hidden = false; }
 });
 </script>
 <script type="module" src="adminnav.js"></script>
