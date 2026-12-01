@@ -106,7 +106,7 @@
     <h1>سجل التصوير – مدرستنا</h1>
     <button class="btn p edit-only" id="newDay">＋ يوم تصوير جديد</button>
     <button class="btn g edit-only" id="save">💾 حفظ اليوم</button>
-    <span class="me" id="who"><button class="btn" id="meBtn" type="button"></button>
+    <span class="me" id="who"><button class="btn" id="meBtn" type="button" dir="ltr"></button>
       <span class="menu" id="meMenu" hidden><button class="btn" id="pwBtn" type="button">🔑 تغيير الباسورد</button><button class="btn" id="out" type="button">تسجيل خروج</button></span></span>
   </div>
 
@@ -498,6 +498,9 @@ async function loadSharedLists() {
       PRESENTERS.splice(0, PRESENTERS.length, ...x.presenters);
       $("dlPresenters").innerHTML = PRESENTERS.map(p => `<option value="${esc(p)}">`).join("");
     }
+    // directors and shooting producers, also kept in «القوائم»
+    if (Array.isArray(x.directors) && x.directors.length) DIRECTORS.splice(0, DIRECTORS.length, ...x.directors);
+    if (Array.isArray(x.shootProducers) && x.shootProducers.length) PRODUCERS.splice(0, PRODUCERS.length, ...x.shootProducers);
     if (Array.isArray(x.ptypes) && x.ptypes.length) {
       const base = PTYPES.slice(), out = [];
       x.ptypes.forEach(line => {
