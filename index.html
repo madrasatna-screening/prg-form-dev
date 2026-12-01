@@ -721,6 +721,21 @@
     store.set(LS_LISTS, lists); loadPtypes(); fillOptions(); sync(); dlgL.close();
   };
 
+  /* lists the admin keeps in the admin page («القوائم»): they reach everyone and replace the ones on this device */
+  window.applySharedLists = shared => {
+    if (!shared) return;
+    let changed = false;
+    ["presenters", "ptypes"].forEach(k => {
+      if (Array.isArray(shared[k]) && shared[k].length && JSON.stringify(lists[k] || []) !== JSON.stringify(shared[k])) { lists[k] = shared[k].slice(); changed = true; }
+    });
+    if (!changed) return;
+    const curName = (ptype() || {}).name;          // keep the program already picked in an open form
+    store.set(LS_LISTS, lists); loadPtypes();
+    const i = PTYPES.findIndex(t => t.name === curName);
+    if (i >= 0) ptypeSel.value = String(i);
+    fillOptions(); sync();
+  };
+
   /* ---------- export a new copy of the app with the current lists built in ---------- */
   document.getElementById("exportApp").onclick = async ()=>{
     // take what's in the boxes right now (even if "حفظ" wasn't pressed)
@@ -1179,7 +1194,7 @@ const input = document.querySelector('[data-k="producer"]');
 const box = input && input.closest(".combo");
 let myName = "";
 const listsBtn = document.getElementById("btnLists");
-if (listsBtn) listsBtn.style.display = "none";                         // only the admin edits the lists
+if (listsBtn) listsBtn.style.display = "none";                         // the lists are edited from the admin page
 
 function apply(){
   if (!input || !myName) return;
@@ -1197,7 +1212,8 @@ function lock(on){
 
 onAuthStateChanged(auth, async u => {
   myName = "";
-  if (listsBtn) listsBtn.style.display = (u && u.email === ADMIN) ? "" : "none";
+  if (listsBtn) listsBtn.style.display = "none";       // the lists are edited from the admin page now («القوائم»)
+  if (u) getDoc(doc(db, "settings", "lists")).then(s => { if (s.exists()) window.applySharedLists?.(s.data()); }).catch(() => {});
   if (!u || u.email === ADMIN) { lock(false); return; }     // admin keeps the normal drop-down
   const username = u.email.split("@")[0];
   try {
