@@ -15,6 +15,7 @@
   .card{background:#fff;border-radius:10px;padding:14px;margin-bottom:14px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
   .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
   label{font-size:13px;font-weight:600;display:block;margin-bottom:3px}
+  textarea{width:100%;padding:8px;border:1px solid #9aa4b0;border-radius:6px;font:inherit;font-size:14px;line-height:1.6;resize:vertical}
   input,select{padding:8px;border:1px solid #9aa4b0;border-radius:6px;font:inherit;font-size:14px;min-width:150px}
   table{border-collapse:collapse;width:100%;font-size:13px}
   th,td{border:1px solid #d0d5db;padding:6px 8px;text-align:right;white-space:nowrap}
@@ -52,6 +53,7 @@
       <button class="btn on" data-tab="subs">التسليمات</button>
       <button class="btn" data-tab="users">المستخدمين</button>
       <button class="btn" data-tab="viewers">المشاهدين</button>
+      <button class="btn" data-tab="lists">القوائم</button>
       <button class="btn" data-tab="report">تقرير المشاهدة</button>
     </div>
 
@@ -65,8 +67,7 @@
           <div><label>الحالة</label><select id="fs"><option value="">الكل</option><option value="submitted">منتظرة المشاهدة</option><option value="changes">فيها ملاحظات</option><option value="fixed">تم التعديل</option><option value="approved">صالحة للإذاعة</option></select></div>
           <div><label>عدد المراجعات</label><select id="fr"><option value="">الكل</option><option value="0">من غير مراجعة</option><option value="1">مراجعة واحدة</option><option value="2">مراجعتين</option><option value="3">3 فأكتر</option></select></div>
           <button class="btn" id="fall">كل التواريخ</button>
-          <button class="btn" id="reload">تحديث</button>
-          <button class="btn p" id="csv">تصدير CSV</button>
+          <button class="btn p" id="csv">⬇️ تنزيل Excel</button>
         </div>
         <div class="msg" id="sm"></div>
       </div>
@@ -110,6 +111,20 @@
       </div>
     </section>
 
+    <section id="tab-lists" hidden>
+      <div class="card">
+        <b>القوائم المنسدلة</b>
+        <div class="msg">اللي تحفظه هنا بيوصل لكل الناس على طول، في استمارة التسليم وفي سجل التصوير. اكتب كل اختيار في سطر لوحده.</div>
+        <div class="row" style="align-items:flex-start;margin-top:8px">
+          <div style="flex:1 1 280px"><label>المقدمين</label><textarea id="lsPres" rows="16"></textarea></div>
+          <div style="flex:1 1 280px"><label>البرامج</label><textarea id="lsPt" rows="16"></textarea>
+            <div class="msg">برنامج جديد: اكتب اسمه في سطر. لو ليه كود في أول الوصف اكتبه بعد علامة | (مثال: دليل المعلم | Daleel)</div></div>
+        </div>
+        <button class="btn p" id="lsSave" style="margin-top:8px">حفظ القوائم</button>
+        <div class="msg" id="lsm"></div>
+      </div>
+    </section>
+
     <section id="tab-report" hidden>
       <div class="card">
         <div class="row">
@@ -119,8 +134,7 @@
           <div><label>النتيجة</label><select id="rr"><option value="">الكل</option><option value="approved">صالحة للإذاعة</option><option value="changes">فيها ملاحظات</option></select></div>
           <div><label>بحث</label><input id="rq" placeholder="كود / منتج"></div>
           <button class="btn" id="rall">كل التواريخ</button>
-          <button class="btn" id="rreload">تحديث</button>
-          <button class="btn p" id="rcsv">تصدير CSV</button>
+          <button class="btn p" id="rcsv">⬇️ تنزيل Excel</button>
         </div>
         <div class="msg" id="rm"></div>
       </div>
@@ -136,7 +150,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, collection, query, orderBy, limit, getDocs, doc, setDoc, updateDoc, deleteDoc, serverTimestamp }
+import { getFirestore, collection, query, orderBy, limit, getDocs, getDoc, onSnapshot, doc, setDoc, updateDoc, deleteDoc, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -172,10 +186,11 @@ onAuthStateChanged(auth, async u => {
   if (u && u.email === ADMIN) {
     $("login").hidden = true; $("app").hidden = false;
     if (!$("ff").value && !$("fto").value) $("ff").value = monthOf(new Date()) + "-01";   // opens on this month
-    try { await loadSubs(); } catch (err) { $("sm").textContent = "مقدرتش أحمّل التسليمات: " + (err.code || err.message); }
+    startSubs();
   } else if (u) {
     $("lm").textContent = "الحساب ده مش أدمن."; await signOut(auth);
   } else {
+    if (subsUnsub) { subsUnsub(); subsUnsub = null; }
     $("app").hidden = true; $("login").hidden = false;
   }
 });
@@ -187,21 +202,45 @@ document.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click",
   $("tab-users").hidden = b.dataset.tab !== "users";
   $("tab-viewers").hidden = b.dataset.tab !== "viewers";
   $("tab-report").hidden = b.dataset.tab !== "report";
+  $("tab-lists").hidden = b.dataset.tab !== "lists";
+  if (b.dataset.tab === "lists") loadLists();
   if (b.dataset.tab === "users") loadUsers();
   if (b.dataset.tab === "viewers") loadViewers();
   if (b.dataset.tab === "report" && !RC) loadReport();
 }));
 
-/* ---------- submissions ---------- */
-async function loadSubs() {
+/* ---------- submissions (live: the list updates by itself, no refresh button) ---------- */
+let subsUnsub = null, subsReadyDone, reportTimer = null;
+const subsReady = new Promise(r => subsReadyDone = r);
+function startSubs() {
+  if (subsUnsub) return;
   $("sm").textContent = "جاري التحميل…";
-  const snap = await getDocs(query(collection(db, "submissions"), orderBy("ts", "desc"), limit(5000)));
-  all = snap.docs.map(d => { const x = d.data(); return { id: d.id, ...x, date: x.ts?.toDate?.() || null }; });
-  const cur = $("fu").value;
-  const names = [...new Set(all.map(r => r.username))].sort();
-  $("fu").innerHTML = '<option value="">الكل</option>' + names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
-  $("fu").value = names.includes(cur) ? cur : "";
+  subsUnsub = onSnapshot(query(collection(db, "submissions"), orderBy("ts", "desc"), limit(5000)), snap => {
+    all = snap.docs.map(d => { const x = d.data(); return { id: d.id, ...x, date: x.ts?.toDate?.() || null }; });
+    const cur = $("fu").value;
+    const names = [...new Set(all.map(r => r.username))].sort();
+    $("fu").innerHTML = '<option value="">الكل</option>' + names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+    $("fu").value = names.includes(cur) ? cur : "";
+    render();
+    subsReadyDone();
+    // the viewing report is built from the reviews: rebuild it when something changed
+    if (RC) { RC = null; if (!$("tab-report").hidden) { clearTimeout(reportTimer); reportTimer = setTimeout(loadReport, 1500); } }
+    openFromLink();
+  }, err => { $("sm").textContent = "مقدرتش أحمّل التسليمات: " + (err.code || err.message); });
+}
+async function loadSubs() { startSubs(); await subsReady; }
+
+/* opened from "متابعة الحلقات" with ?code=…: show that episode and its history */
+const LINK_CODE = new URLSearchParams(location.search).get("code");
+let linkDone = false;
+function openFromLink() {
+  if (!LINK_CODE || linkDone) return;
+  linkDone = true;
+  history.replaceState(null, "", location.pathname);
+  $("ff").value = ""; $("fto").value = ""; $("fu").value = ""; $("fs").value = ""; $("fr").value = ""; $("fq").value = LINK_CODE;
   render();
+  const hit = all.find(r => r.code === LINK_CODE);
+  if (hit) showLog(hit.id).catch(() => {});
 }
 function filtered(withUser) {
   const u = $("fu").value, q = $("fq").value.trim().toLowerCase();
@@ -269,7 +308,6 @@ function render() {
 }
 ["ff", "fto", "fu", "fq", "fs", "fr"].forEach(id => $(id).addEventListener("input", render));
 $("fall").onclick = () => { $("ff").value = ""; $("fto").value = ""; render(); };
-$("reload").onclick = () => loadSubs().catch(err => $("sm").textContent = "خطأ: " + (err.code || err.message));
 $("sum").addEventListener("click", e => { const a = e.target.closest("a[data-u]"); if (a) { $("fu").value = a.dataset.u; render(); } });
 $("tb").addEventListener("click", async e => {
   const lg = e.target.closest("[data-log]");
@@ -417,6 +455,38 @@ $("vt").addEventListener("click", async e => {
   } catch (err) { vmsg("خطأ: " + (err.code || err.message), false); }
 });
 
+/* ---------- shared drop-down lists (presenters, programs) ----------
+   kept in settings/lists; the delivery form and the shooting log read them after login */
+const DEF_PRES = ["عمر عادل", "عبدالغني محمد", "سارة مدحت", "ايلاريا عاطف", "رضا سعيد", "ادوارد ايميل", "دينا توفيق", "سامي عبد الله", "خلود اشرف", "غاده رمضان", "احمد طارق", "منار مجدي", "ندى الصفتي", "داليا محمد", "محمد صبحي", "عبد الغني عاشور", "محمد مختار"];
+const DEF_PT = ["دروس المنهج", "النماذج الاسترشادية", "دليل المعلم | Daleel", "أذاكر لأولادي ازاي | Azaker"];
+const lsmsg = (t, ok) => { $("lsm").textContent = t; $("lsm").className = "msg " + (ok ? "ok" : "err"); };
+const lsLines = id => [...new Set($(id).value.split("\n").map(s => s.trim().replace(/\s+/g, " ")).filter(Boolean))];
+async function loadLists() {
+  lsmsg("", true);
+  try {
+    const s = await getDoc(doc(db, "settings", "lists")), x = s.exists() ? s.data() : {};
+    // first time: start from the lists this browser had in the form's "تعديل القوائم"
+    let local = {}; try { local = JSON.parse(localStorage.getItem("prgdev_lists_v1") || "{}") || {}; } catch (e) {}
+    const pick = (a, b, c) => (a && a.length ? a : b && b.length ? b : c);
+    $("lsPres").value = pick(x.presenters, local.presenters, DEF_PRES).join("\n");
+    $("lsPt").value = pick(x.ptypes, local.ptypes, DEF_PT).join("\n");
+    if (!s.exists()) lsmsg("القوائم لسه ما اتحفظتش هنا. راجعها ودوس «حفظ القوائم» عشان توصل للكل.", false);
+  } catch (err) { lsmsg("خطأ: " + (err.code || err.message), false); }
+}
+$("lsSave").onclick = async () => {
+  const presenters = lsLines("lsPres"), ptypes = lsLines("lsPt");
+  if (!presenters.length || !ptypes.length) return lsmsg("القايمة مينفعش تبقى فاضية.", false);
+  $("lsSave").disabled = true; lsmsg("جاري الحفظ…", true);
+  try {
+    await setDoc(doc(db, "settings", "lists"), { presenters, ptypes, updatedAt: serverTimestamp() });
+    $("lsPres").value = presenters.join("\n"); $("lsPt").value = ptypes.join("\n");
+    lsmsg("✓ اتحفظت. هتظهر للناس أول ما يفتحوا الاستمارة أو سجل التصوير.", true);
+  } catch (err) {
+    lsmsg(err.code === "permission-denied" ? "مش مسموح بالحفظ: محتاج تحدّث قواعد Firestore الأول." : "معرفتش أحفظ: " + (err.code || err.message), false);
+  }
+  $("lsSave").disabled = false;
+};
+
 /* ---------- who watched what ---------- */
 let RC = null;
 const RES = r => r === "approved" ? "صالحة للإذاعة" : "فيها ملاحظات";
@@ -465,7 +535,6 @@ function renderReport() {
 }
 ["rv", "rf", "rto", "rr", "rq"].forEach(id => $(id).addEventListener("input", renderReport));
 $("rall").onclick = () => { $("rf").value = ""; $("rto").value = ""; renderReport(); };
-$("rreload").onclick = () => { RC = null; loadSubs().then(loadReport).catch(err => $("rm").textContent = "خطأ: " + (err.code || err.message)); };
 $("rcsv").onclick = () => {
   const rows = reportRows(), q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
   const head = ["التاريخ", "المشاهد", "المشاهدة", "النتيجة", "الكود", "المنتج", "الصف", "المادة", "رقم الحلقة", "عدد الملاحظات"];
