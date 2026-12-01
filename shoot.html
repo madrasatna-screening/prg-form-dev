@@ -28,8 +28,8 @@
   .empty{padding:14px;font-size:13px;color:#4a5562}
   main{flex:999 1 640px;min-width:0;display:flex;flex-direction:column;gap:14px}
   .head{background:#cfd3d8;padding:12px;border-radius:10px}
-  .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-  @media (max-width:700px){.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .grid4{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  @media (max-width:700px){.grid4{grid-template-columns:repeat(1,minmax(0,1fr))}}
   .fld{display:flex;flex-direction:column;gap:4px;background:#eef0f2;padding:8px 10px;font-size:12.5px;font-weight:700}
   input,select,textarea{font:inherit;font-size:14px;border:1px solid #9aa4b0;border-radius:4px;padding:6px 8px;background:#fff;color:#111;min-width:0}
   select:disabled,input:disabled{background:#f1f2f4;color:#444}
@@ -97,7 +97,6 @@
           <label class="fld">الاستوديو<select id="fStudio"></select></label>
           <label class="fld">اليوم<select id="fDay" dir="ltr" style="text-align:right"></select></label>
           <label class="fld">التاريخ<input type="date" id="fDate"></label>
-          <label class="fld">القناة<select id="fChannel"><option value=""></option><option>مدرستنا 1</option><option>مدرستنا 2</option><option>مدرستنا 3</option></select></label>
         </div>
         <div class="meta"><span>أول حفظ: <b id="mFirst">—</b></span><span>آخر حفظ: <b id="mLast">—</b></span><span id="mState"></span></div>
         <p class="hint">كل استوديو ليه أيامه. اليوم اللي اتسجّل في نفس الاستوديو بيظهر في القايمة مقفول، واللي عايز يكمّل عليه يفتحه من «أيام التصوير».</p>
@@ -256,7 +255,7 @@ function renderSide() {
   const list = Object.entries(shoots).filter(([, s]) => s.studio === tab).sort((a, b) => b[1].day - a[1].day);
   $("days").innerHTML = list.length ? list.map(([id, s]) => {
     const d = s.date ? s.date.split("-").reverse().slice(0, 2).map(Number).join("/") : "";
-    return `<button type="button" class="dayrow ${id === curId ? "on" : ""}" data-open="${id}"><b>Day${pad(s.day)}</b><span>${esc(d)} · ${(s.eps || []).length} حلقات · ${esc(s.channel || "")}</span></button>`;
+    return `<button type="button" class="dayrow ${id === curId ? "on" : ""}" data-open="${id}"><b>Day${pad(s.day)}</b><span>${esc(d)} · ${(s.eps || []).length} حلقات</span></button>`;
   }).join("") : `<div class="empty">لسه مفيش أيام متسجّلة في استوديو ${tab}.</div>`;
 }
 function renderHead() {
@@ -270,8 +269,8 @@ function renderHead() {
     o += `<option value="${d}" ${taken ? "disabled" : ""} ${d === m.day ? "selected" : ""}>Day ${pad(d)}${taken ? "  – اتسجّل" : ""}</option>`;
   }
   $("fDay").innerHTML = o; $("fDay").disabled = !isNew || readOnly;
-  $("fDate").value = m.date; $("fChannel").value = m.channel; $("fNotes").value = m.notes;
-  ["fDate", "fChannel", "fNotes"].forEach(k => $(k).disabled = readOnly);
+  $("fDate").value = m.date; $("fNotes").value = m.notes;
+  ["fDate", "fNotes"].forEach(k => $(k).disabled = readOnly);
   const s = curId && shoots[curId];
   $("mFirst").textContent = s ? fmtWho(s.createdBy, s.createdAt) : "—";
   $("mLast").textContent = s ? fmtWho(s.lastBy, s.lastAt) : "—";
@@ -313,7 +312,6 @@ const touch = () => { dirty = true; $("mState").textContent = "فيه تعديل
 $("fStudio").onchange = () => { model.studio = +$("fStudio").value; model.day = firstFreeDay(model.studio); tab = model.studio; touch(); render(); };
 $("fDay").onchange = () => { model.day = +$("fDay").value; touch(); };
 $("fDate").onchange = () => { model.date = $("fDate").value; touch(); };
-$("fChannel").onchange = () => { model.channel = $("fChannel").value; touch(); renderEps(); };
 $("fNotes").oninput = () => { model.notes = $("fNotes").value; touch(); };
 $("eps").addEventListener("change", e => {
   const el = e.target.closest("[data-f]"); if (!el) return;
@@ -359,7 +357,6 @@ window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); 
 $("save").onclick = async () => {
   const m = model, miss = [];
   if (!m.date) miss.push("التاريخ");
-  if (!m.channel) miss.push("القناة");
   const eps = m.eps.filter(e => codeOf(e) || e.presenter || e.director);   // ignore untouched empty rows
   if (!eps.length) miss.push("حلقة واحدة على الأقل");
   eps.forEach((e, i) => {
@@ -373,7 +370,7 @@ $("save").onclick = async () => {
   if (dup) { alert("الحلقة " + dup + " متكررة في نفس اليوم. امسح واحدة منهم."); return; }
   const id = curId || idOf(m.studio, m.day);
   const data = {
-    studio: m.studio, day: m.day, date: m.date, channel: m.channel, notes: m.notes,
+    studio: m.studio, day: m.day, date: m.date, notes: m.notes,
     eps: eps.map(e => ({ code: finalCode(e), baseCode: codeOf(e), retakeNo: e.retake ? e.retakeNo : 0, ptype: e.ptype, grade: e.grade, subject: e.subject, episode: String(e.episode),
                          presenter: e.presenter, director: e.director, producer: e.producer, retake: !!e.retake, retakeOf: e.retakeOf || "" })),
     lastBy: me.name, lastByUid: me.uid, lastAt: serverTimestamp()
