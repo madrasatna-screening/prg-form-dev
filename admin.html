@@ -105,11 +105,16 @@
         </div>
         <div class="row" style="align-items:flex-start;margin-top:8px">
           <div style="flex:1 1 280px"><label>المقدمين</label><textarea id="lsPres" rows="16"></textarea></div>
-          <div style="flex:1 1 280px"><label>البرامج</label><textarea id="lsPt" rows="16"></textarea>
-            <div class="msg">برنامج جديد: اكتب اسمه في سطر. لو ليه كود في أول الوصف اكتبه بعد علامة | (مثال: دليل المعلم | Daleel)</div></div>
         </div>
-        <button class="btn p" id="lsSave" style="margin-top:8px">حفظ القوائم</button>
+        <button class="btn p" id="lsSave" style="margin-top:8px">حفظ المقدمين والمخرجين</button>
         <div class="msg" id="lsm"></div>
+      </div>
+      <div class="card">
+        <b>البرامج وشكل الكود</b>
+        <div class="msg">كل برنامج (القايمة الرئيسية) ليه قايمتين تحته: <b>فرعي 1</b> و<b>فرعي 2</b> (زي الصف والمادة، أو اسم البرنامج والموسم)، وشكل للكود اللي بيتكتب أوتوماتيك في الاستمارة. أي تعديل هنا بيتحفظ على طول ويوصل للكل.</div>
+        <div class="scroll" style="margin-top:8px"><table id="pgt"></table></div>
+        <button class="btn p" id="pgAdd" style="margin-top:8px">➕ برنامج جديد</button>
+        <div class="msg" id="pgm"></div>
       </div>
     </section>
 
@@ -490,18 +495,162 @@ async function loadLists() {
     let local = {}; try { local = JSON.parse(localStorage.getItem("prgdev_lists_v1") || "{}") || {}; } catch (e) {}
     const pick = (a, b, c) => (a && a.length ? a : b && b.length ? b : c);
     $("lsPres").value = pick(x.presenters, local.presenters, DEF_PRES).join("\n");
-    $("lsPt").value = pick(x.ptypes, local.ptypes, DEF_PT).join("\n");
+    PROGS = (x.programs && x.programs.length ? x.programs.map(normProg) : pick(x.ptypes, local.ptypes, DEF_PT).map(fromLegacy)).filter(Boolean);
+    renderProgs();
+    pgmsg(x.programs && x.programs.length ? "" : "البرامج لسه محفوظة بالشكل القديم. أول ما تعدّل أي برنامج هتتحفظ بالشكل الجديد (الأكواد الحالية مش هتتغيّر).", !!(x.programs && x.programs.length));
     $("lsDir").value = pick(x.directors, null, DEF_DIR).join("\n");
     if (!s.exists()) lsmsg("القوائم لسه ما اتحفظتش هنا. راجعها ودوس «حفظ القوائم» عشان توصل للكل.", false);
   } catch (err) { lsmsg("خطأ: " + (err.code || err.message), false); }
 }
+
+/* ---------- programs editor (settings/lists.programs) ----------
+   the model below is the same as in the delivery form (index.html): keep the two in step */
+const GRADES = {
+  "مدرستنا 1":["الصف الرابع الابتدائي","الصف الخامس الابتدائي","الصف السادس الابتدائي"],
+  "مدرستنا 2":["الصف الأول الإعدادي","الصف الثاني الإعدادي","الصف الثالث الإعدادي"]
+};
+const ALL_GRADES = [].concat(...Object.values(GRADES));
+const SUBJECTS = ["لغة عربية","لغة إنجليزية","دراسات اجتماعية","علوم عربي","علوم إنجليزي","رياضيات عربي","رياضيات إنجليزي"];
+const NMOZG_SUBJECTS = ["لغة فرنسية","لغة ألمانية","علوم فرنساوي","رياضيات فرنساوي","حاسب آلى عربي","حاسب آلى إنجليزي","حاسب آلى فرنساوي","تربية دينية إسلامية","تربية دينية مسيحية","تربية فنية"];
+const GRADE_CODES = {
+  "الصف الرابع الابتدائي":"Pri04","الصف الخامس الابتدائي":"Pri05","الصف السادس الابتدائي":"Pri06",
+  "الصف الأول الإعدادي":"Prep01","الصف الثاني الإعدادي":"Prep02","الصف الثالث الإعدادي":"Prep03"
+};
+const SUBJECT_CODES = {
+  "لغة عربية":"Arabic","لغة إنجليزية":"English","دراسات اجتماعية":"Social",
+  "علوم عربي":"Science_AR","علوم إنجليزي":"Science_EN","رياضيات عربي":"Math_AR","رياضيات إنجليزي":"Math_EN",
+  "لغة فرنسية":"French","لغة ألمانية":"German","علوم فرنساوي":"Science_FR","رياضيات فرنساوي":"Math_FR",
+  "حاسب آلى عربي":"ICT_AR","حاسب آلى إنجليزي":"ICT_EN","حاسب آلى فرنساوي":"ICT_FR",
+  "تربية دينية إسلامية":"Islamic_Religion","تربية دينية مسيحية":"Christian_Religion","تربية فنية":"Art"
+};
+const itemsOf = (names, codes) => names.map(n => codes[n] ? n + " | " + codes[n] : n);
+const STD = { l1:"الصف", i1:itemsOf(ALL_GRADES, GRADE_CODES), l2:"المادة", i2:itemsOf(SUBJECTS, SUBJECT_CODES) };
+const BASE_PTYPES = [
+  Object.assign({}, STD, {name:"دروس المنهج",           tpl:"{1}_{2}_Eps{N}"}),
+  Object.assign({}, STD, {name:"النماذج الاسترشادية",    tpl:"{1}_{2}_Nmozg{N}", i2:itemsOf(SUBJECTS.concat(NMOZG_SUBJECTS), SUBJECT_CODES)}),
+  Object.assign({}, STD, {name:"دليل المعلم",           tpl:"Daleel_{1}_{2}_Eps{N}"}),
+  Object.assign({}, STD, {name:"أذاكر لأولادي ازاي",     tpl:"Azaker_{1}_{2}_Eps{N}"})
+];
+// an older list line "name | prefix": the lessons' lists, code = prefix_grade_subject_Eps01
+function fromLegacy(line){
+  const [n, p] = String(line).split("|").map(x=>x.trim());
+  if(!n) return null;
+  const b = BASE_PTYPES.find(t=>t.name===n);
+  if(b && p===undefined) return b;
+  const ep = b ? (b.tpl.match(/_([A-Za-z]+)\{N\}$/) || [0,"Eps"])[1] : "Eps";
+  return Object.assign({}, b || STD, {name:n, tpl:(p ? p+"_" : "")+"{1}_{2}_"+ep+"{N}"});
+}
+const normProg = p => (p && String(p.name||"").trim()) ? { name:String(p.name).trim(), l1:String(p.l1||""), i1:Array.isArray(p.i1)?p.i1:[],
+                                  l2:String(p.l2||""), i2:Array.isArray(p.i2)?p.i2:[], tpl:String(p.tpl||"{1}_{2}_Eps{N}") } : null;
+const parseItem = x => { const [n, c] = String(x).split("|").map(y=>y.trim()); return {n:n||"", c:c||""}; };
+const itemNames = arr => (arr||[]).map(x=>parseItem(x).n).filter(Boolean);
+const itemCode = (arr, v, fallback) => { const it = (arr||[]).map(parseItem).find(x=>x.n===v); return (it && it.c) || fallback[v] || v; };
+function codeFor(t, v1, v2, ep){
+  const tpl = t.tpl || "{1}_{2}_Eps{N}";
+  if(!ep || (tpl.includes("{1}") && !v1) || (tpl.includes("{2}") && !v2)) return "";
+  const num = String(parseInt(ep,10)||ep).padStart(2,"0");
+  return tpl.replace(/\{1\}/g, ()=>itemCode(t.i1, v1, GRADE_CODES)).replace(/\{2\}/g, ()=>itemCode(t.i2, v2, SUBJECT_CODES)).replace(/\{N\}/g, ()=>num);
+}
+let PROGS = [];
+const pgmsg = (t, ok) => { $("pgm").textContent = t; $("pgm").className = "msg " + (ok ? "ok" : "err"); };
+// the older one-line form ("name | prefix") still read by the shooting log
+function legacyLine(p) {
+  const b = BASE_PTYPES.find(t => t.name === p.name);
+  if (b && b.tpl === p.tpl) return p.name;
+  const m = p.tpl.match(/^(?:([A-Za-z0-9-]+)_)?\{1\}_\{2\}_(Eps|Nmozg)\{N\}$/);
+  return m && m[1] ? p.name + " | " + m[1] : p.name;
+}
+const sampleOf = p => codeFor(p, itemNames(p.i1)[0] || (p.l1 ? "…" : ""), itemNames(p.i2)[0] || (p.l2 ? "…" : ""), "1") || "—";
+function renderProgs() {
+  $("pgt").innerHTML = "<tr><th>#</th><th>البرنامج (رئيسي)</th><th>فرعي 1</th><th>فرعي 2</th><th>شكل الكود</th><th>مثال</th><th></th></tr>"
+    + PROGS.map((p, i) => '<tr><td>' + (i + 1) + '</td><td><b>' + esc(p.name) + '</b></td>'
+      + '<td>' + (p.l1 ? esc(p.l1) + ' <span class="msg">(' + itemNames(p.i1).length + ')</span>' : '—') + '</td>'
+      + '<td>' + (p.l2 ? esc(p.l2) + ' <span class="msg">(' + itemNames(p.i2).length + ')</span>' : '—') + '</td>'
+      + '<td dir="ltr" style="text-align:left"><code>' + esc(p.tpl) + '</code></td><td dir="ltr" style="text-align:left">' + esc(sampleOf(p)) + '</td>'
+      + '<td><button class="btn" data-pgup="' + i + '" title="لفوق"' + (i ? '' : ' disabled') + '>▲</button> <button class="btn" data-pgdn="' + i + '" title="لتحت"' + (i < PROGS.length - 1 ? '' : ' disabled') + '>▼</button> '
+      + '<button class="btn" data-pged="' + i + '">تعديل</button> <button class="btn d" data-pgdel="' + i + '">حذف</button></td></tr>').join("");
+}
+async function saveProgs(okText) {
+  try {
+    await setDoc(doc(db, "settings", "lists"), { programs: PROGS, ptypes: PROGS.map(legacyLine), updatedAt: serverTimestamp() }, { merge: true });
+    pgmsg(okText || "✓ اتحفظ. هيظهر للناس أول ما يفتحوا الاستمارة.", true);
+    return true;
+  } catch (err) {
+    pgmsg(err.code === "permission-denied" ? "مش مسموح بالحفظ." : "معرفتش أحفظ: " + (err.code || err.message), false);
+    return false;
+  }
+}
+$("pgt").addEventListener("click", async e => {
+  const t = e.target.closest("button"); if (!t || t.disabled) return;
+  if (t.dataset.pged !== undefined) return editProg(+t.dataset.pged);
+  const mv = t.dataset.pgup !== undefined ? [+t.dataset.pgup, -1] : t.dataset.pgdn !== undefined ? [+t.dataset.pgdn, 1] : null;
+  if (mv) { const [i, d] = mv; [PROGS[i], PROGS[i + d]] = [PROGS[i + d], PROGS[i]]; renderProgs(); await saveProgs("✓ اتحفظ الترتيب."); return; }
+  if (t.dataset.pgdel !== undefined) {
+    const i = +t.dataset.pgdel;
+    if (PROGS.length < 2) return pgmsg("لازم يفضل برنامج واحد على الأقل.", false);
+    if (!confirm("تحذف «" + PROGS[i].name + "» من القايمة؟\nالتسليمات القديمة بتاعته مش هتتأثر.")) return;
+    PROGS.splice(i, 1); renderProgs(); await saveProgs("✓ اتحذف.");
+  }
+});
+$("pgAdd").onclick = () => editProg(-1);
+function editProg(idx) {
+  const p = idx >= 0 ? PROGS[idx] : { name: "", l1: "الصف", i1: STD.i1.slice(), l2: "المادة", i2: STD.i2.slice(), tpl: "{1}_{2}_Eps{N}" };
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99;display:flex;align-items:center;justify-content:center";
+  const ta = (id, v) => '<textarea id="' + id + '" rows="8" dir="auto" placeholder="الاسم | الكود">' + esc((v || []).join("\n")) + '</textarea>';
+  box.innerHTML = '<div style="background:#fff;border-radius:10px;max-width:760px;width:96vw;max-height:94vh;overflow:auto;padding:16px;direction:rtl">'
+    + '<div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:10px"><b>' + (idx >= 0 ? "تعديل برنامج" : "برنامج جديد") + '</b><button class="btn" data-x="1">إلغاء</button></div>'
+    + '<label>اسم البرنامج (القايمة الرئيسية)</label><input id="pe_name" style="width:100%" value="' + esc(p.name) + '">'
+    + '<div class="row" style="align-items:flex-start;margin-top:10px">'
+    + '<div style="flex:1 1 300px"><label>عنوان فرعي 1</label><input id="pe_l1" style="width:100%" placeholder="مثلاً: الصف / اسم البرنامج" value="' + esc(p.l1) + '">' + ta("pe_i1", p.i1) + '</div>'
+    + '<div style="flex:1 1 300px"><label>عنوان فرعي 2</label><input id="pe_l2" style="width:100%" placeholder="مثلاً: المادة / الموسم (فاضي = مفيش)" value="' + esc(p.l2) + '">' + ta("pe_i2", p.i2) + '</div>'
+    + '</div>'
+    + '<div class="msg">كل اختيار في سطر لوحده، والكود بتاعه بعد علامة | — مثال: <span dir="ltr">الصف الأول الإعدادي | Prep01</span>. اختيار من غير كود بيدخل الكود باسمه. لو العنوان فاضي، الخانة دي مش هتظهر في الاستمارة.</div>'
+    + '<div class="row" style="margin-top:6px"><div><label>انسخ القايمتين من برنامج تاني</label><select id="pe_from"><option value="">—</option>'
+    + PROGS.map((q, i) => i === idx ? "" : '<option value="' + i + '">' + esc(q.name) + '</option>').join("") + '</select></div><button class="btn" data-copy="1">نسخ</button></div>'
+    + '<label style="margin-top:12px">شكل الكود</label>'
+    + '<div class="row" style="flex-wrap:nowrap"><input id="pe_tpl" dir="ltr" style="flex:1;min-width:0;text-align:left;font-family:monospace" value="' + esc(p.tpl) + '">'
+    + '<button class="btn" data-tok="{1}">فرعي 1</button><button class="btn" data-tok="{2}">فرعي 2</button><button class="btn" data-tok="{N}">رقم الحلقة</button></div>'
+    + '<div class="msg"><span dir="ltr">{1}</span> = كود فرعي 1، <span dir="ltr">{2}</span> = كود فرعي 2، <span dir="ltr">{N}</span> = رقم الحلقة (01، 02 … 10). أي حاجة تانية بتتكتب زي ما هي. مثال: <span dir="ltr">{1}_{2}_Namozg-D{N}</span></div>'
+    + '<div style="margin-top:8px">مثال للكود: <b dir="ltr" id="pe_ex"></b></div>'
+    + '<div class="msg" id="pe_msg"></div>'
+    + '<button class="btn p" data-save="1" style="margin-top:8px">حفظ البرنامج</button>'
+    + '</div>';
+  document.body.appendChild(box);
+  const q = id => box.querySelector("#" + id);
+  const lines = id => [...new Set(q(id).value.split("\n").map(x => x.trim().replace(/\s+/g, " ")).filter(Boolean))];
+  const cur = () => ({ name: q("pe_name").value.trim().replace(/\s+/g, " "), l1: q("pe_l1").value.trim(), i1: lines("pe_i1"), l2: q("pe_l2").value.trim(), i2: lines("pe_i2"), tpl: q("pe_tpl").value.trim() });
+  const ex = () => { q("pe_ex").textContent = sampleOf(cur()); };
+  box.addEventListener("input", ex); ex();
+  const emsg = t => { q("pe_msg").textContent = t; q("pe_msg").className = "msg err"; };
+  box.addEventListener("click", async e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.x) { box.remove(); return; }
+    if (b.dataset.tok) { const t = q("pe_tpl"), s0 = t.selectionStart ?? t.value.length; t.value = t.value.slice(0, s0) + b.dataset.tok + t.value.slice(t.selectionEnd ?? s0); t.focus(); ex(); return; }
+    if (b.dataset.copy) { const f = PROGS[+q("pe_from").value]; if (!f) return; q("pe_l1").value = f.l1; q("pe_i1").value = f.i1.join("\n"); q("pe_l2").value = f.l2; q("pe_i2").value = f.i2.join("\n"); ex(); return; }
+    if (b.dataset.save) {
+      const c = cur();
+      if (!c.name) return emsg("اكتب اسم البرنامج.");
+      if (PROGS.some((x, i) => i !== idx && x.name === c.name)) return emsg("فيه برنامج بنفس الاسم.");
+      if (!c.tpl.includes("{N}")) return emsg("شكل الكود لازم يكون فيه رقم الحلقة {N}، وإلا كل الحلقات هتاخد نفس الكود.");
+      if (c.tpl.includes("{1}") && !c.l1) return emsg("الكود فيه {1} بس فرعي 1 ملوش عنوان.");
+      if (c.tpl.includes("{2}") && !c.l2) return emsg("الكود فيه {2} بس فرعي 2 ملوش عنوان.");
+      if (/[\s\/\\:*?"<>|#%]/.test(c.tpl.replace(/\{[12N]\}/g, ""))) return emsg("شكل الكود فيه مسافة أو رمز مش مسموح (/ \\ : * ? \" < > | # %).");
+      if (idx >= 0 && PROGS[idx].name !== c.name && !confirm("هتغيّر اسم البرنامج من «" + PROGS[idx].name + "» لـ«" + c.name + "». التسليمات القديمة هتفضل بالاسم القديم. تكمّل؟")) return;
+      const keep = PROGS.slice();
+      if (idx >= 0) PROGS[idx] = c; else PROGS.push(c);
+      b.disabled = true;
+      if (await saveProgs()) { renderProgs(); box.remove(); } else { PROGS = keep; b.disabled = false; emsg(q("pe_msg").textContent || $("pgm").textContent); }
+    }
+  });
+}
 $("lsSave").onclick = async () => {
-  const presenters = lsLines("lsPres"), ptypes = lsLines("lsPt"), directors = lsLines("lsDir");
-  if (!presenters.length || !ptypes.length || !directors.length) return lsmsg("القايمة مينفعش تبقى فاضية.", false);
+  const presenters = lsLines("lsPres"), directors = lsLines("lsDir");
+  if (!presenters.length || !directors.length) return lsmsg("القايمة مينفعش تبقى فاضية.", false);
   $("lsSave").disabled = true; lsmsg("جاري الحفظ…", true);
   try {
-    await setDoc(doc(db, "settings", "lists"), { presenters, ptypes, directors, updatedAt: serverTimestamp() });
-    $("lsPres").value = presenters.join("\n"); $("lsPt").value = ptypes.join("\n");
+    await setDoc(doc(db, "settings", "lists"), { presenters, directors, updatedAt: serverTimestamp() }, { merge: true });   // the programs are saved by their own editor
+    $("lsPres").value = presenters.join("\n");
     $("lsDir").value = directors.join("\n");
     lsmsg("✓ اتحفظت. هتظهر للناس أول ما يفتحوا الاستمارة أو سجل التصوير.", true);
   } catch (err) {
