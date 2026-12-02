@@ -2232,6 +2232,130 @@ btn.addEventListener("click", () => { renderList(); ov.hidden = false; });
 document.getElementById("mineClose").addEventListener("click", () => { ov.hidden = true; });
 ov.addEventListener("click", e => { if (e.target === ov && !document.body.classList.contains("libhome")) ov.hidden = true; });
 </script>
+<!-- ===== 📅 التصوير: ملخص أيام التصوير في الـ3 استوديوهات وحالة كل حلقة (منتج المونتاج) ===== -->
+<style>
+  .sdov{position:fixed;inset:0;z-index:9500;background:#f3f5f8;direction:rtl;font-family:"Segoe UI",Tahoma,Arial,sans-serif;display:flex;flex-direction:column}
+  .sdov[hidden]{display:none}
+  .sdov header{display:flex;align-items:center;gap:10px;padding:12px 16px;background:#1d2733;color:#fff}
+  .sdov header h2{margin:0;font-size:17px;flex:1}
+  .sdov header button{border:0;border-radius:6px;padding:6px 12px;background:#e3e6ea;cursor:pointer;font:inherit}
+  .sdbody{overflow:auto;padding:14px 20px;flex:1}
+  .sdf{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px}
+  .sdf label{display:block;font-size:12px;font-weight:700;margin-bottom:3px}
+  .sdf select,.sdf input{font:inherit;font-size:13px;padding:6px 8px;border:1px solid #9aa4b0;border-radius:6px;background:#fff}
+  .sdsum{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+  .sdcard{background:#fff;border-radius:10px;padding:10px 14px;box-shadow:0 1px 4px rgba(0,0,0,.08);min-width:200px;flex:1}
+  .sdcard b{display:block;font-size:15px;margin-bottom:4px}
+  .sdcard span{font-size:13px;color:#4a5562}
+  .sdday{background:#fff;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.08);margin-bottom:12px;overflow:hidden}
+  .sdday h3{margin:0;font-size:14px;padding:9px 12px;background:#eef0f3;display:flex;gap:10px;flex-wrap:wrap}
+  .sdday h3 small{font-weight:400;color:#4a5562}
+  .sdday table{border-collapse:collapse;width:100%;font-size:13px}
+  .sdday td,.sdday th{border-top:1px solid #e1e4e8;padding:6px 10px;text-align:right}
+  .sdday th{font-size:12px;color:#4a5562;background:#fafbfc}
+  .sdday td.c{direction:ltr;text-align:left;white-space:nowrap;font-family:monospace}
+  .sdst{display:inline-block;padding:3px 10px;border-radius:12px;font-size:12px;font-weight:700;white-space:nowrap}
+  .sdst.shot{background:#dbe8fb;color:#1f4f99}
+  .sdst.done{background:#d4edda;color:#1d6b33}
+  .sdempty{padding:30px;text-align:center;color:#555}
+  @media print{.sdov{display:none!important}}
+</style>
+<div class="sdov" id="sdov" hidden>
+  <header><h2>📅 التصوير — الـ3 استوديوهات</h2><button type="button" id="sdRebuild" hidden title="يبني حالات التسليم من الأول من كل التسليمات">🔄 تحديث حالات التسليم</button><button type="button" id="sdClose">إغلاق ✕</button></header>
+  <div class="sdbody">
+    <div class="sdf">
+      <div><label>التيرم</label><select id="sdTerm"><option>التيرم الأول</option><option>التيرم الثاني</option><option>الصيف</option></select></div>
+      <div><label>الاستوديو</label><select id="sdStudio"><option value="">الكل</option><option value="1">استوديو 1</option><option value="2">استوديو 2</option><option value="3">استوديو 3</option></select></div>
+      <div><label>الحالة</label><select id="sdState"><option value="">الكل</option><option value="shot">تم التصوير (لسه ما اتسلّمتش)</option><option value="done">تم التسليم</option></select></div>
+      <div><label>بحث</label><input id="sdQ" placeholder="كود / مقدم / برنامج"></div>
+    </div>
+    <div class="sdsum" id="sdSum"></div>
+    <div id="sdDays"></div>
+  </div>
+</div>
+<script type="module">
+import { getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, collection, onSnapshot, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-functions.js";
+
+const app = getApp(), auth = getAuth(app), db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const T1 = "التيرم الأول";
+const termOf = s => String((s && s.term) || T1).replace(/^الترم/, "التيرم");
+const termKey = t => t === "التيرم الثاني" ? "T2" : t === "الصيف" ? "S" : "T1";
+const delKey = (code, term) => encodeURIComponent(String(code)) + "~" + termKey(term);
+const pad = n => String(n).padStart(2, "0");
+const dmy = d => d ? d.split("-").reverse().join("/") : "—";
+
+/* toolbar button, for montage producers and the admin (not the library) */
+const btn = document.createElement("button");
+btn.className = "btn"; btn.type = "button"; btn.id = "btnShoots"; btn.hidden = true; btn.textContent = "📅 التصوير";
+document.querySelector(".toolbar").insertBefore(btn, document.getElementById("btnNew"));
+
+let shoots = [], delivered = {}, stops = [];
+function render() {
+  const term = $("sdTerm").value, st = $("sdStudio").value, want = $("sdState").value, q = $("sdQ").value.trim().toLowerCase();
+  const days = shoots.filter(s => termOf(s) === term && (!st || String(s.studio) === st))
+    .sort((a, b) => (b.date || "").localeCompare(a.date || "") || a.studio - b.studio || b.day - a.day);
+  const isDone = (s, e) => { const d = delivered[delKey(e.code, termOf(s))]; return !!(d && ((d.live || 0) + (d.dev || 0))); };
+  // summary per studio (whole term, before the search and state filters)
+  $("sdSum").innerHTML = [1, 2, 3].filter(n => !st || String(n) === st).map(n => {
+    const ds = days.filter(s => s.studio === n), eps = ds.flatMap(s => (s.eps || []).map(e => [s, e]));
+    const done = eps.filter(([s, e]) => isDone(s, e)).length;
+    return `<div class="sdcard"><b>استوديو ${n}</b><span>${ds.length} يوم تصوير · ${eps.length} حلقة · ${done} اتسلّمت · ${eps.length - done} لسه</span></div>`;
+  }).join("");
+  const html = days.map(s => {
+    const eps = (s.eps || []).filter(e => {
+      const done = isDone(s, e);
+      if (want === "done" && !done) return false;
+      if (want === "shot" && done) return false;
+      return !q || [e.code, e.presenter, e.ptype, e.grade, e.subject].some(x => String(x || "").toLowerCase().includes(q));
+    });
+    if (!eps.length) return "";
+    const all = s.eps || [], nDone = all.filter(e => isDone(s, e)).length;
+    return `<div class="sdday"><h3>استوديو ${s.studio} · Day${pad(s.day)} <small>${dmy(s.date)} · ${all.length} حلقة · ${nDone} اتسلّمت</small></h3>
+      <table><tr><th>الكود</th><th>البرنامج</th><th>المقدم</th><th>الحالة</th></tr>`
+      + eps.map(e => `<tr><td class="c">${esc(e.code)}</td><td>${esc([e.ptype, e.grade, e.subject].filter(Boolean).join(" – "))}</td><td>${esc(e.presenter || "")}</td>`
+        + `<td>${isDone(s, e) ? '<span class="sdst done">تم التسليم</span>' : '<span class="sdst shot">تم التصوير</span>'}</td></tr>`).join("")
+      + `</table></div>`;
+  }).join("");
+  $("sdDays").innerHTML = html || '<div class="sdempty">مفيش أيام تصوير متسجّلة بالاختيارات دي.</div>';
+}
+["sdTerm", "sdStudio", "sdState"].forEach(id => $(id).addEventListener("change", render));
+$("sdQ").addEventListener("input", render);
+
+function stopAll() { stops.forEach(f => f()); stops = []; }
+btn.onclick = () => {
+  const t = (document.querySelector('[data-k="term"]') || {}).value;   // start on the term the form is set to
+  if (t && [...$("sdTerm").options].some(o => o.value === t)) $("sdTerm").value = t;
+  $("sdov").hidden = false; $("sdDays").innerHTML = '<div class="sdempty">جاري التحميل…</div>';
+  stopAll();
+  stops.push(onSnapshot(collection(db, "shoots"), snap => { shoots = snap.docs.map(d => d.data()); render(); },
+    err => { $("sdDays").innerHTML = '<div class="sdempty">معرفتش أجيب أيام التصوير (' + esc(err.code || err.message) + ').</div>'; }));
+  stops.push(onSnapshot(collection(db, "delivered"), snap => { delivered = {}; snap.docs.forEach(d => delivered[d.id] = d.data()); render(); }, () => {}));
+};
+$("sdClose").onclick = () => { $("sdov").hidden = true; stopAll(); };
+
+/* admin: build the delivered list again from every delivery (needed once, the first time) */
+$("sdRebuild").onclick = async () => {
+  const b = $("sdRebuild"); b.disabled = true; b.textContent = "⏳ جاري التحديث…";
+  try { const r = await httpsCallable(getFunctions(app, "europe-west1"), "rebuildDelivered")(); b.textContent = "✓ اتحدّث (" + r.data.count + " كود)"; }
+  catch (err) { alert("معرفتش أحدّث: " + (err.code || err.message)); b.textContent = "🔄 تحديث حالات التسليم"; }
+  setTimeout(() => { b.disabled = false; b.textContent = "🔄 تحديث حالات التسليم"; }, 4000);
+};
+
+onAuthStateChanged(auth, async u => {
+  btn.hidden = true; $("sdRebuild").hidden = true;
+  if (!u) { $("sdov").hidden = true; stopAll(); return; }
+  const admin = u.email === "admin@prg.local";
+  let role = "producer";
+  if (!admin) { try { const a = await getDoc(doc(db, "allowed", u.uid)); role = (a.exists() && a.data().role) || "producer"; } catch (e) { return; } }
+  btn.hidden = !(admin || role === "producer");
+  $("sdRebuild").hidden = !admin;
+});
+</script>
 <script type="module" src="adminnav.js"></script>
 </body>
 </html>
