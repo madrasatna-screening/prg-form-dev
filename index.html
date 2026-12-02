@@ -1783,7 +1783,7 @@ function clearPaper() {
 }
 const canEdit = () => libMode && sub && sub.status !== "approved";
 function vinHtml() {
-  if (!viewerList.length) return '<input class="vin" type="text" value="' + esc(vname) + '" placeholder="اكتب اسمك هنا">';
+  if (!viewerList.length) return '<input class="vin" type="text" value="' + esc(vname || (me && me.name) || "") + '" readonly title="اسم الحساب">';
   return '<select class="vin"><option value="">اختر اسمك</option>' + viewerList.map(n => '<option' + (n === vname ? " selected" : "") + '>' + esc(n) + '</option>').join("") + "</select>";
 }
 function paintPaper() {
@@ -1995,16 +1995,16 @@ async function freshLocks(id) {
   return snap.docs.map(d => d.data()).filter(x => x.kind === "lock" && x.sid !== SID && Date.now() - lms(x.at) < LOCK_TTL)
     .sort((a, b) => lms(a.at) - lms(b.at));
 }
-const lockMsg = o => "الاستمارة دي مفتوحة دلوقتي وفيه مشاهد شغّال عليها" + (o && o.name ? " (" + o.name + ")" : "") + ".\nاستنّى لحد ما يخلّص، أو افتح حلقة تانية.";
+const lockMsg = o => "الحلقة دي بتتشاهد دلوقتي مع " + (o && o.name ? o.name : "مشاهد تاني") + ".\nاستنّى لحد ما يخلّص، أو افتح حلقة تانية.";
 async function acquireLock(id) {
   try {
     let o = await freshLocks(id); if (o.length) return o[0];
-    await setDoc(lockRef(id), { kind: "lock", sid: SID, by: me.uid, name: vname || "", at: serverTimestamp() });
+    await setDoc(lockRef(id), { kind: "lock", sid: SID, by: me.uid, name: vname || me.name || "", at: serverTimestamp() });
     const mt = lms((await getDoc(lockRef(id))).data().at);
     o = (await freshLocks(id)).filter(x => lms(x.at) < mt || (lms(x.at) === mt && x.sid < SID));
     if (o.length) { await deleteDoc(lockRef(id)).catch(() => {}); return o[0]; }
     lockId = id;
-    beatT = setInterval(() => updateDoc(lockRef(id), { at: serverTimestamp(), name: vname || "" }).catch(() => {}), BEAT);
+    beatT = setInterval(() => updateDoc(lockRef(id), { at: serverTimestamp(), name: vname || me.name || "" }).catch(() => {}), BEAT);
   } catch (e) { /* if the lock can't be written we don't block the viewer */ }
   return null;
 }
@@ -2129,6 +2129,7 @@ onAuthStateChanged(auth, u => {
     const lib = a.role === "library" && a.mustChange !== true;
     const name = (a.displayName || u.email.split("@")[0]).trim();
     viewerList = Array.isArray(a.viewers) ? a.viewers : [];
+    if (!viewerList.length) vname = name;            // a personal library account signs with its own name
     me = { uid: u.uid, name }; nfFirst = true; nfPrev = new Set(); nfLoad(); bell.hidden = false;
     if (lib === libMode && stopList) return;
     libMode = lib; applyMode();
