@@ -52,7 +52,6 @@
     <div class="tabs">
       <button class="btn on" data-tab="subs">التسليمات</button>
       <button class="btn" data-tab="users">المستخدمين</button>
-      <button class="btn" data-tab="viewers">أسماء المشاهدين (SCREENER)</button>
       <button class="btn" data-tab="lists">القوائم</button>
       <button class="btn" data-tab="report">تقرير المشاهدة</button>
     </div>
@@ -83,7 +82,7 @@
         <form id="uf" class="row" style="margin-top:8px">
           <div><label>اسم المستخدم (إنجليزي)</label><input id="nu" dir="ltr" autocapitalize="none" placeholder="ahmed"></div>
           <div><label>الباسورد (6 حروف على الأقل)</label><input id="np" dir="ltr"></div>
-          <div><label>الاسم بالعربي (بيظهر في خانة المنتج)</label><input id="nn" placeholder="أحمد ضياء"></div>
+          <div><label>الاسم بالعربي (بيظهر في الاستمارة)</label><input id="nn" placeholder="أحمد ضياء"></div>
           <div><label>الدور</label><select id="nr"><option value="producer">منتج مونتاج</option><option value="library">حساب المكتبة</option><option value="shoot">منتج تصوير</option></select></div>
           <button class="btn p" type="submit">إضافة</button>
         </form>
@@ -93,21 +92,6 @@
       <div class="card"><b>المستخدمين المفعّلين</b>
         <div class="scroll"><table id="ut"></table></div>
         <div class="msg">لتغيير باسورد مستخدم: امسحه من Firebase Console (Authentication ← Users)، وأضفه هنا من جديد.</div>
-      </div>
-    </section>
-
-    <section id="tab-viewers" hidden>
-      <div class="card">
-        <b>إضافة اسم مشاهد</b>
-        <form id="vf" class="row" style="margin-top:8px">
-          <div><label>اسم المشاهد</label><input id="vn" placeholder="أحمد إمام"></div>
-          <button class="btn p" type="submit">إضافة</button>
-        </form>
-        <div class="msg" id="vm"></div>
-        <div class="msg">دي <b>مش حسابات دخول</b>: المكتبة بتدخل بحساب مشترك دوره «حساب المكتبة» (من تبويب المستخدمين). الأسماء دي هي اللي بتظهر تحت SCREENER في الاستمارة، وكل مشاهد بيختار اسمه وهو بيراجع الحلقة. حذف اسم من القائمة مبيمسحش مراجعاته القديمة.</div>
-      </div>
-      <div class="card"><b>أسماء المشاهدين</b>
-        <div class="scroll"><table id="vt"></table></div>
       </div>
     </section>
 
@@ -204,12 +188,10 @@ document.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click",
   document.querySelectorAll("[data-tab]").forEach(x => x.classList.toggle("on", x === b));
   $("tab-subs").hidden = b.dataset.tab !== "subs";
   $("tab-users").hidden = b.dataset.tab !== "users";
-  $("tab-viewers").hidden = b.dataset.tab !== "viewers";
   $("tab-report").hidden = b.dataset.tab !== "report";
   $("tab-lists").hidden = b.dataset.tab !== "lists";
   if (b.dataset.tab === "lists") loadLists();
   if (b.dataset.tab === "users") loadUsers();
-  if (b.dataset.tab === "viewers") loadViewers();
   if (b.dataset.tab === "report" && !RC) loadReport();
 }));
 
@@ -433,8 +415,8 @@ function editUser(uid) {
       t.disabled = true;
       try {
         await updateDoc(doc(db, "allowed", uid), { role: r });
-        // a library account gets the list of screener names it picks from
-        if (r === "library") { const v = await readViewers(); if (v.list.length) await updateDoc(doc(db, "allowed", uid), { viewers: v.list }); }
+        // a library account signs reviews with its own name (no shared list of screener names)
+        if (r === "library") await updateDoc(doc(db, "allowed", uid), { viewers: [] });
         u.role = r; m("#eu_rmsg", "✓ اتغيّر الدور لـ «" + ROLE_NAMES[r] + "».", true); loadUsers();
       } catch (err) { m("#eu_rmsg", "معرفتش أغيّر الدور: " + (err.code || err.message), false); }
       t.disabled = false;
@@ -462,6 +444,7 @@ $("uf").addEventListener("submit", async e => {
   if (!/^[a-z0-9._-]{3,30}$/.test(name)) return umsg("اسم المستخدم: حروف إنجليزي صغيرة وأرقام و . _ - بس، من 3 لـ 30 حرف", false);
   if (name === "admin") return umsg("الاسم ده محجوز", false);
   if (pw.length < 6) return umsg("الباسورد لازم يكون 6 حروف على الأقل", false);
+  if ($("nr").value === "library" && !$("nn").value.trim()) return umsg("اكتب الاسم بالعربي: ده اللي بيظهر تحت SCREENER وفي رسالة «بتتشاهد مع…»", false);
   try {
     let uid, again = false;
     try { uid = (await createUserWithEmailAndPassword(secAuth, email, pw)).user.uid; }
@@ -469,7 +452,7 @@ $("uf").addEventListener("submit", async e => {
       if (err.code !== "auth/email-already-in-use") throw err;
       uid = (await signInWithEmailAndPassword(secAuth, email, pw)).user.uid; again = true;   // existing user: re-activate
     }
-    await setDoc(doc(db, "allowed", uid), { username: name, displayName: $("nn").value.trim(), role: $("nr").value, createdAt: serverTimestamp(), mustChange: true, ...($("nr").value === "library" ? { viewers: (await readViewers()).list } : {}) });
+    await setDoc(doc(db, "allowed", uid), { username: name, displayName: $("nn").value.trim(), role: $("nr").value, createdAt: serverTimestamp(), mustChange: true });
     await signOut(secAuth);
     umsg(again ? "المستخدم اتفعّل تاني" : "المستخدم اتضاف", true);
     $("nu").value = ""; $("np").value = ""; $("nn").value = ""; $("nr").value = "producer";
@@ -481,57 +464,12 @@ $("uf").addEventListener("submit", async e => {
   }
 });
 
-/* ---------- viewers list (shown to the library as a dropdown under SCREENER) ---------- */
+/* ---------- screener names = the names of the library accounts (each screener has his own account) ---------- */
 async function readViewers() {
-  const snap = await getDocs(collection(db, "allowed"));
-  const libs = [], set = new Set();
-  snap.docs.forEach(d => { const x = d.data(); if (x.role === "library") { libs.push(d.id); (x.viewers || []).forEach(n => set.add(n)); } });
-  return { libs, list: [...set].sort((a, b) => a.localeCompare(b, "ar")) };
+  const snap = await getDocs(collection(db, "allowed")), set = new Set();
+  snap.docs.forEach(d => { const x = d.data(); if (x.role === "library") { if (x.displayName) set.add(x.displayName.trim()); (x.viewers || []).forEach(n => set.add(n)); } });
+  return { list: [...set].sort((a, b) => a.localeCompare(b, "ar")) };
 }
-const writeViewers = (libs, list) => Promise.all(libs.map(id => updateDoc(doc(db, "allowed", id), { viewers: list })));
-let VIEW = { libs: [], list: [] };
-const vmsg = (t, ok) => { $("vm").textContent = t; $("vm").className = "msg " + (ok ? "ok" : "err"); };
-async function loadViewers() {
-  try { VIEW = await readViewers(); } catch (err) { vmsg("خطأ: " + (err.code || err.message), false); return; }
-  $("vt").innerHTML = "<tr><th>الاسم</th><th></th></tr>"
-    + (VIEW.list.length ? VIEW.list.map(n => '<tr><td>' + esc(n) + '</td><td><button class="btn" data-vedit="' + esc(n) + '">تعديل</button> <button class="btn d" data-vdel="' + esc(n) + '">حذف</button></td></tr>').join("")
-                        : '<tr><td colspan="2">القائمة فاضية — المشاهد هيكتب اسمه بإيده لحد ما تضيف أسماء.</td></tr>');
-  if (!VIEW.libs.length) vmsg("مفيش حساب بدور «حساب المكتبة». أضف واحد من تبويب المستخدمين الأول.", false);
-  else if (VIEW.list.length) { try { await writeViewers(VIEW.libs, VIEW.list); } catch (err) {} }
-}
-$("vf").addEventListener("submit", async e => {
-  e.preventDefault();
-  const n = $("vn").value.trim().replace(/\s+/g, " "); if (!n) return;
-  try {
-    VIEW = await readViewers();
-    if (!VIEW.libs.length) return vmsg("مفيش حساب بدور «حساب المكتبة». أضف واحد من تبويب المستخدمين الأول.", false);
-    if (VIEW.list.includes(n)) return vmsg("الاسم ده موجود في القائمة.", false);
-    await writeViewers(VIEW.libs, [...VIEW.list, n]);
-    $("vn").value = ""; await loadViewers(); vmsg("اتضاف: " + n, true);
-  } catch (err) { vmsg("خطأ: " + (err.code || err.message), false); }
-});
-$("vt").addEventListener("click", async e => {
-  const ve = e.target.closest("[data-vedit]");
-  if (ve) {
-    const old = ve.dataset.vedit, nn = (prompt("الاسم الجديد بدل «" + old + "»:\n(المراجعات القديمة هتفضل بالاسم القديم)", old) || "").trim().replace(/\s+/g, " ");
-    if (!nn || nn === old) return;
-    try {
-      VIEW = await readViewers();
-      if (VIEW.list.includes(nn)) return vmsg("الاسم ده موجود في القائمة.", false);
-      await writeViewers(VIEW.libs, VIEW.list.map(x => x === old ? nn : x).sort((a, b) => a.localeCompare(b, "ar")));
-      await loadViewers(); vmsg("اتعدّل: " + old + " ← " + nn, true);
-    } catch (err) { vmsg("خطأ: " + (err.code || err.message), false); }
-    return;
-  }
-  const b = e.target.closest("[data-vdel]"); if (!b) return;
-  const n = b.dataset.vdel;
-  if (!confirm("تحذف «" + n + "» من القائمة؟ المراجعات القديمة باسمه هتفضل زي ما هي.")) return;
-  try {
-    VIEW = await readViewers();
-    await writeViewers(VIEW.libs, VIEW.list.filter(x => x !== n));
-    await loadViewers(); vmsg("اتحذف: " + n, true);
-  } catch (err) { vmsg("خطأ: " + (err.code || err.message), false); }
-});
 
 /* ---------- shared drop-down lists (presenters, programs) ----------
    kept in settings/lists; the delivery form and the shooting log read them after login */
