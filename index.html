@@ -1598,7 +1598,8 @@ function nfEvents() {
       else if (r.status === "approved") out.push({ r, at, text: "حلقتك صالحة للإذاعة ✅", k: "a" });
     }
   });
-  out.forEach(e => { e.key = e.r.id + ":" + e.k + ":" + (e.at ? e.at.getTime() : 0); });
+  if (!libMode) (window.prgShootEv || []).forEach(e => out.push(e));   // new shooting days / episodes (📅 التصوير)
+  out.forEach(e => { e.key = e.key || (e.r.id + ":" + e.k + ":" + (e.at ? e.at.getTime() : 0)); });
   return out.sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 40);
 }
 function nfRender() {
@@ -1606,7 +1607,7 @@ function nfRender() {
   const anyNew = curEv.some(e => !seenSet.has(e.key));
   panel.innerHTML = '<header><b>الإشعارات</b>' + (anyNew ? '<button type="button" data-nfall>علّم الكل مقروء</button>' : "") + "</header>"
     + (canAsk ? '<div class="nf-perm"><button type="button" data-nfperm>🔔 فعّل تنبيهات المتصفح</button></div>' : "")
-    + (curEv.length ? curEv.map(e => '<button type="button" class="nf-item' + (seenSet.has(e.key) ? "" : " new") + '" data-nfk="' + esc(e.key) + '" data-nfid="' + esc(e.r.id) + '"><b>' + esc(e.text) + "</b><small>"
+    + (curEv.length ? curEv.map(e => '<button type="button" class="nf-item' + (seenSet.has(e.key) ? "" : " new") + '" data-nfk="' + esc(e.key) + '" data-nfid="' + esc(e.r.id) + '"' + (e.shoot ? " data-nfshoot=\"1\"" : "") + '><b>' + (e.shoot ? "📅 " : "") + esc(e.text) + "</b><small>"
         + esc(e.r.code) + " — " + esc(libMode ? e.r.producer : (e.r.channel || "")) + " — " + '<bdi dir="ltr">' + esc(fmt(e.at)) + '</bdi>' + "</small></button>").join("")
       : '<div class="mine-empty">مفيش إشعارات.</div>');
 }
@@ -1635,11 +1636,14 @@ function nfPlace() {
 bell.addEventListener("click", e => { e.stopPropagation(); if (panel.hidden) { nfRender(); nfPlace(); panel.hidden = false; } else panel.hidden = true; });
 document.addEventListener("click", e => { if (!panel.hidden && !panel.contains(e.target) && !bell.contains(e.target)) panel.hidden = true; });
 window.addEventListener("resize", () => { if (!panel.hidden) nfPlace(); });
+// shooting days arrive from the 📅 التصوير part: the first batch is only a starting point, not news
+window.addEventListener("prg-shoots", e => { if (e.detail && e.detail.first) (window.prgShootEv || []).forEach(x => nfPrev.add(x.key)); notifRefresh(); });
 panel.addEventListener("click", async e => {
   if (e.target.closest("[data-nfperm]")) { try { await Notification.requestPermission(); } catch (x) {} nfRender(); return; }
   if (e.target.closest("[data-nfall]")) { curEv.forEach(x => seenSet.add(x.key)); nfSave(); notifRefresh(); return; }
   const it = e.target.closest("[data-nfk]"); if (!it) return;
   seenSet.add(it.dataset.nfk); nfSave(); panel.hidden = true; notifRefresh();
+  if (it.dataset.nfshoot) { window.prgOpenShoots && window.prgOpenShoots(); return; }
   openSub(it.dataset.nfid);
 });
 
@@ -2240,10 +2244,8 @@ ov.addEventListener("click", e => { if (e.target === ov && !document.body.classL
   .sdov header h2{margin:0;font-size:17px;flex:1}
   .sdov header button{display:inline-flex;align-items:center;gap:7px;border-radius:8px;padding:7px 14px;cursor:pointer;font:inherit;font-size:14px;font-weight:600}
   .sdov header button .ic{font-size:17px;line-height:1}
-  #sdRebuild{background:transparent;color:#fff;border:1.5px solid rgba(255,255,255,.55)}
-  #sdRebuild:hover{background:rgba(255,255,255,.12)}
-  #sdClose{background:#fff;color:#1d2733;border:1.5px solid #fff}
-  #sdClose:hover{background:#e9ecf0}
+  #sdRebuild,#sdClose{background:#fff;color:#1d2733;border:1.5px solid #fff}
+  #sdRebuild:hover,#sdClose:hover{background:#e9ecf0}
   .sdbody{overflow:auto;padding:14px 20px;flex:1}
   .sdf{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px}
   .sdf label{display:block;font-size:12px;font-weight:700;margin-bottom:3px}
@@ -2275,7 +2277,7 @@ ov.addEventListener("click", e => { if (e.target === ov && !document.body.classL
   @media print{.sdov{display:none!important}}
 </style>
 <div class="sdov" id="sdov" hidden>
-  <header><h2>📅 التصوير — الـ3 استوديوهات</h2><button type="button" id="sdRebuild" hidden title="يبني حالات التسليم من الأول من كل التسليمات"><span class="ic">↻</span><span class="tx">تحديث حالات التسليم</span></button><button type="button" id="sdClose"><span class="ic">✕</span>إغلاق</button></header>
+  <header><h2>📅 التصوير — الـ3 استوديوهات</h2><button type="button" id="sdRebuild" hidden title="يبني حالات التسليم من الأول من كل التسليمات"><span class="ic">🔄</span><span class="tx">تحديث حالات التسليم</span></button><button type="button" id="sdClose"><span class="ic">✕</span>إغلاق</button></header>
   <div class="sdbody">
     <div class="sdf">
       <div><label>التيرم</label><select id="sdTerm"><option>التيرم الأول</option><option>التيرم الثاني</option><option>الصيف</option></select></div>
@@ -2349,33 +2351,66 @@ function render() {
 $("sdQ").addEventListener("input", render);
 
 function stopAll() { stops.forEach(f => f()); stops = []; }
-btn.onclick = () => {
-  const t = (document.querySelector('[data-k="term"]') || {}).value;   // start on the term the form is set to
-  if (t && [...$("sdTerm").options].some(o => o.value === t)) $("sdTerm").value = t;
-  $("sdov").hidden = false; $("sdDays").innerHTML = '<div class="sdempty">جاري التحميل…</div>';
+function openShoots() {
+  $("sdTerm").value = T1;                     // always opens on the first term
+  $("sdov").hidden = false; if (!shootsReady) $("sdDays").innerHTML = '<div class="sdempty">جاري التحميل…</div>'; else render();
   stopAll();
-  stops.push(onSnapshot(collection(db, "shoots"), snap => { shoots = snap.docs.map(d => d.data()); render(); },
-    err => { $("sdDays").innerHTML = '<div class="sdempty">معرفتش أجيب أيام التصوير (' + esc(err.code || err.message) + ').</div>'; }));
   stops.push(onSnapshot(collection(db, "delivered"), snap => { delivered = {}; snap.docs.forEach(d => delivered[d.id] = d.data()); render(); }, () => {}));
-};
+}
+btn.onclick = openShoots;
+window.prgOpenShoots = openShoots;
 $("sdClose").onclick = () => { $("sdov").hidden = true; stopAll(); };
+
+/* the shooting days are followed all the time (not only while the dashboard is open):
+   a new day, or new episodes added to a day, goes to the bell 🔔 (last 2 weeks) */
+let shootsReady = false, stopShoots = null;
+const tsMs = x => x && x.toMillis ? x.toMillis() : (typeof x === "number" ? x : 0);
+function shootEvents() {
+  const out = [], since = Date.now() - 14 * 864e5;
+  shoots.forEach(s => {
+    const id = "S" + s.studio + "_D" + pad(s.day), where = "استوديو " + s.studio + " · Day" + pad(s.day) + " · " + dmy(s.date);
+    (s.log || []).forEach((l, i) => {
+      const at = tsMs(l.at); if (!at || at < since) return;
+      let text = "";
+      if (i === 0 && /^أنشأ/.test(l.what || "")) text = "يوم تصوير جديد (" + ((l.what.match(/\d+/) || [""])[0] || (s.eps || []).length) + " حلقات)";
+      else { const n = (l.changes || []).filter(c => /^➕/.test(c)).length; if (n) text = n === 1 ? "اتضافت حلقة جديدة في يوم تصوير" : "اتضافت " + n + " حلقات جديدة في يوم تصوير"; }
+      if (text) out.push({ r: { id: "", code: where, channel: l.by || "" }, at: new Date(at), text, k: "sh", key: id + ":sh:" + at, shoot: true });
+    });
+  });
+  return out;
+}
+function watchShoots(on) {
+  if (stopShoots) { stopShoots(); stopShoots = null; }
+  shoots = []; shootsReady = false; window.prgShootEv = [];
+  if (!on) return;
+  stopShoots = onSnapshot(collection(db, "shoots"), snap => {
+    shoots = snap.docs.map(d => d.data());
+    const first = !shootsReady; shootsReady = true;
+    window.prgShootEv = shootEvents();
+    window.dispatchEvent(new CustomEvent("prg-shoots", { detail: { first } }));
+    if (!$("sdov").hidden) render();
+  }, err => { if (!$("sdov").hidden) $("sdDays").innerHTML = '<div class="sdempty">معرفتش أجيب أيام التصوير (' + esc(err.code || err.message) + ').</div>'; });
+}
 
 /* admin: build the delivered list again from every delivery (needed once, the first time) */
 $("sdRebuild").onclick = async () => {
   const b = $("sdRebuild"), tx = b.querySelector(".tx"); b.disabled = true; tx.textContent = "جاري التحديث…";
-  try { const r = await httpsCallable(getFunctions(app, "europe-west1"), "rebuildDelivered")(); tx.textContent = "اتحدّث (" + r.data.count + " كود)"; }
+  const before = Object.keys(delivered).length;
+  try { const r = await httpsCallable(getFunctions(app, "europe-west1"), "rebuildDelivered")(); const n = Math.max(0, r.data.count - before);
+        tx.textContent = n ? "تم إضافة " + n + (n === 1 ? " حلقة جديدة" : n <= 10 ? " حلقات جديدة" : " حلقة جديدة") : "مفيش حلقات جديدة"; }
   catch (err) { alert("معرفتش أحدّث: " + (err.code || err.message)); }
   setTimeout(() => { b.disabled = false; tx.textContent = "تحديث حالات التسليم"; }, 4000);
 };
 
 onAuthStateChanged(auth, async u => {
   btn.hidden = true; $("sdRebuild").hidden = true;
-  if (!u) { $("sdov").hidden = true; stopAll(); return; }
+  if (!u) { $("sdov").hidden = true; stopAll(); watchShoots(false); return; }
   const admin = u.email === "admin@prg.local";
   let role = "producer";
   if (!admin) { try { const a = await getDoc(doc(db, "allowed", u.uid)); role = (a.exists() && a.data().role) || "producer"; } catch (e) { return; } }
   btn.hidden = !(admin || role === "producer");
   $("sdRebuild").hidden = !admin;
+  watchShoots(admin || role === "producer");
 });
 </script>
 <script type="module" src="adminnav.js"></script>
