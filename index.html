@@ -105,7 +105,9 @@
   /* ---------- PRINT ---------- */
   @page{size:A4 portrait;margin:6mm}
   /* same look as print, used when building the PDF */
-  #sheet.pdfmode .cl,#sheet.pdfmode .combo::after{display:none!important}
+  #sheet.pdfmode .cl,#sheet.pdfmode .combo::after,#sheet.pdfmode .dauto{display:none!important}
+  .dauto{flex:0 0 auto;margin-right:4px;border:1px solid #9aa4b0;background:#fff;border-radius:4px;cursor:pointer;padding:2px 7px;font-size:12px}
+  @media print{.dauto{display:none!important}}
   #sheet.pdfmode{margin:0;box-shadow:none;width:auto;min-height:0;padding:0}
   #sheet.pdfmode input,#sheet.pdfmode select{display:none!important}
   #sheet.pdfmode .pv{display:inline;font-size:10pt}
@@ -184,13 +186,14 @@
         <div class="combo"><input class="ar" data-k="grade" data-nopv placeholder="الصف – اختر أو اكتب" autocomplete="off"><ul class="cl" hidden></ul></div>
         <div class="combo"><input class="ar" data-k="subject" data-nopv placeholder="المادة – اختر أو اكتب" autocomplete="off"><ul class="cl" hidden></ul></div>
         <input type="hidden" data-k="program">
+        <input type="hidden" data-k="pname" data-nopv>
       </div></div>
       <div class="f"><label>PRESENTER :</label><div class="val"><div class="combo"><input class="ar" data-k="presenter" data-list="presenters" placeholder="اختر أو اكتب" autocomplete="off"><ul class="cl" hidden></ul></div></div></div>
 
       <div class="f"><label>Episode No.:</label><div class="val"><input type="number" min="1" data-k="episode" style="width:30mm"></div></div>
       <div class="f"><label>TERM :</label><div class="val"><select class="ar" data-k="term" data-opts="terms"></select></div></div>
 
-      <div class="f"><label>DESCRIPTION :</label><div class="val"><input data-k="desc1" dir="auto" placeholder="بيتكتب تلقائي من الصف والمادة ورقم الحلقة"></div></div>
+      <div class="f"><label>DESCRIPTION :</label><div class="val"><input data-k="desc1" dir="auto" placeholder="بيتكتب تلقائي من البرنامج ورقم الحلقة"><button type="button" class="dauto" id="descAuto" title="رجّع الكود التلقائي" hidden>↺</button></div></div>
       <div class="f"><label>DESCRIPTION :</label><div class="val"><input class="ar" data-k="desc2" dir="auto"></div></div>
     </div>
 
@@ -252,7 +255,6 @@
   <div class="dlg-b">
     <p class="hint">اكتب كل اختيار في سطر لوحده. القوائم بتتحفظ على الجهاز ده بس؛ علشان توصل لغيرك دوس «نزّل نسخة للمشاركة» وابعت الملف الجديد.</p>
     <div><label>المقدمين</label><textarea data-list-edit="presenters"></textarea></div>
-    <div><label>البرامج</label><textarea data-list-edit="ptypes"></textarea><p class="hint" style="margin:4px 0 0">برنامج جديد: اكتب اسمه في سطر. لو ليه كود في أول الوصف اكتبه بعد علامة | (مثال: دليل المعلم | Daleel)</p></div>
   </div>
   <div class="dlg-f">
     <button class="btn primary" id="saveLists">حفظ</button>
@@ -436,47 +438,13 @@
       ul.hidden = true;
     });
   }
-  // program types and how their DESCRIPTION code is built
-  //   lessons : Pri05_Arabic_Eps01          models : Prep03_Math_AR_Nmozg01
-  //   Daleel  : Daleel_Pri05_Arabic_Eps01   Azaker : Azaker_Prep03_Science_EN_Eps01
-  const BASE_PTYPES = [
-    {name:"دروس المنهج",            prefix:"",       ep:"Eps"},
-    {name:"النماذج الاسترشادية",     prefix:"",       ep:"Nmozg", extra:true},
-    {name:"دليل المعلم",            prefix:"Daleel", ep:"Eps"},
-    {name:"أذاكر لأولادي ازاي",      prefix:"Azaker", ep:"Eps"}
-  ];
-  // the list actually offered: built-in types plus any added from "تعديل القوائم" (lines "name | code")
-  const PTYPES = [];
-  function loadPtypes(){
-    const src = (lists.ptypes && lists.ptypes.length) ? lists.ptypes : BASE_PTYPES.map(t=> t.prefix ? t.name+" | "+t.prefix : t.name);
-    const keep = ptypeSel.value;
-    PTYPES.length = 0;
-    src.forEach(line=>{
-      const [n, p] = String(line).split("|").map(s=>s.trim());
-      if(!n) return;
-      const b = BASE_PTYPES.find(t=>t.name===n);
-      PTYPES.push(b ? Object.assign({}, b, p!==undefined ? {prefix:p} : {}) : {name:n, prefix:p||"", ep:"Eps"});
-    });
-    if(!PTYPES.length) BASE_PTYPES.forEach(t=>PTYPES.push(t));
-    ptypeSel.innerHTML = PTYPES.map((t,i)=>`<option value="${i}">${esc(t.name)}</option>`).join("");
-    ptypeSel.value = (keep !== "" && PTYPES[+keep]) ? keep : "0";   // an empty value would leave the box blank
-  }
-  loadPtypes();
-  const ptype = ()=> PTYPES[+ptypeSel.value] || PTYPES[0];
-  // extra subjects offered with the guidance models (on top of the usual ones)
+  /* ---------- programs: main list (البرنامج) + sub list 1 + sub list 2 + the shape of the code ----------
+     kept by the admin in «القوائم». Each program: { name, l1, i1, l2, i2, tpl }
+       l1 / l2 : the titles of the two boxes under the program ("الصف", "المادة", "اسم البرنامج", "الموسم"…); empty = no box
+       i1 / i2 : their choices, one per line as "name | code" (no code = the name itself goes into the code)
+       tpl     : the code, with {1} = code of sub 1, {2} = code of sub 2, {N} = episode number (01, 02 … 10, 100)
+     the four built-in programs give exactly the codes they always gave (Pri05_Arabic_Eps01, Daleel_…, …_Nmozg01) */
   const NMOZG_SUBJECTS = ["لغة فرنسية","لغة ألمانية","علوم فرنساوي","رياضيات فرنساوي","حاسب آلى عربي","حاسب آلى إنجليزي","حاسب آلى فرنساوي","تربية دينية إسلامية","تربية دينية مسيحية","تربية فنية"];
-  combo(gradeIn, ()=> GRADES[$k("channel").value] || ALL_GRADES);
-  combo(subjIn, ()=> ptype().extra ? SUBJECTS.concat(NMOZG_SUBJECTS) : SUBJECTS);
-  // producer / presenter use the same drop-down, filled from the lists
-  combo($k("producer"), ()=> lists.producers || []);
-  combo($k("presenter"), ()=> lists.presenters || []);
-
-  function updateGrades(){
-    // channel changed: clear a grade that belongs to the other channel's list
-    const g = GRADES[$k("channel").value];
-    if(g && ALL_GRADES.includes(gradeIn.value) && !g.includes(gradeIn.value)) gradeIn.value = "";
-  }
-  /* ---------- auto DESCRIPTION code ---------- */
   const GRADE_CODES = {
     "الصف الرابع الابتدائي":"Pri04","الصف الخامس الابتدائي":"Pri05","الصف السادس الابتدائي":"Pri06",
     "الصف الأول الإعدادي":"Prep01","الصف الثاني الإعدادي":"Prep02","الصف الثالث الإعدادي":"Prep03"
@@ -488,24 +456,97 @@
     "حاسب آلى عربي":"ICT_AR","حاسب آلى إنجليزي":"ICT_EN","حاسب آلى فرنساوي":"ICT_FR",
     "تربية دينية إسلامية":"Islamic_Religion","تربية دينية مسيحية":"Christian_Religion","تربية فنية":"Art"
   };
+  const itemsOf = (names, codes) => names.map(n => codes[n] ? n + " | " + codes[n] : n);
+  const STD = { l1:"الصف", i1:itemsOf(ALL_GRADES, GRADE_CODES), l2:"المادة", i2:itemsOf(SUBJECTS, SUBJECT_CODES) };
+  const BASE_PTYPES = [
+    Object.assign({}, STD, {name:"دروس المنهج",           tpl:"{1}_{2}_Eps{N}"}),
+    Object.assign({}, STD, {name:"النماذج الاسترشادية",    tpl:"{1}_{2}_Nmozg{N}", i2:itemsOf(SUBJECTS.concat(NMOZG_SUBJECTS), SUBJECT_CODES)}),
+    Object.assign({}, STD, {name:"دليل المعلم",           tpl:"Daleel_{1}_{2}_Eps{N}"}),
+    Object.assign({}, STD, {name:"أذاكر لأولادي ازاي",     tpl:"Azaker_{1}_{2}_Eps{N}"})
+  ];
+  // an older list line "name | prefix": the lessons' lists, code = prefix_grade_subject_Eps01
+  function fromLegacy(line){
+    const [n, p] = String(line).split("|").map(x=>x.trim());
+    if(!n) return null;
+    const b = BASE_PTYPES.find(t=>t.name===n);
+    if(b && p===undefined) return b;
+    const ep = b ? (b.tpl.match(/_([A-Za-z]+)\{N\}$/) || [0,"Eps"])[1] : "Eps";
+    return Object.assign({}, b || STD, {name:n, tpl:(p ? p+"_" : "")+"{1}_{2}_"+ep+"{N}"});
+  }
+  const normProg = p => (p && String(p.name||"").trim()) ? { name:String(p.name).trim(), l1:String(p.l1||""), i1:Array.isArray(p.i1)?p.i1:[],
+                                    l2:String(p.l2||""), i2:Array.isArray(p.i2)?p.i2:[], tpl:String(p.tpl||"{1}_{2}_Eps{N}") } : null;
+  const parseItem = x => { const [n, c] = String(x).split("|").map(y=>y.trim()); return {n:n||"", c:c||""}; };
+  const itemNames = arr => (arr||[]).map(x=>parseItem(x).n).filter(Boolean);
+  const itemCode = (arr, v, fallback) => { const it = (arr||[]).map(parseItem).find(x=>x.n===v); return (it && it.c) || fallback[v] || v; };
+  function codeFor(t, v1, v2, ep){
+    const tpl = t.tpl || "{1}_{2}_Eps{N}";
+    if(!ep || (tpl.includes("{1}") && !v1) || (tpl.includes("{2}") && !v2)) return "";
+    const num = String(parseInt(ep,10)||ep).padStart(2,"0");
+    return tpl.replace(/\{1\}/g, ()=>itemCode(t.i1, v1, GRADE_CODES)).replace(/\{2\}/g, ()=>itemCode(t.i2, v2, SUBJECT_CODES)).replace(/\{N\}/g, ()=>num);
+  }
+  // the list actually offered: the admin's programs (or older "name | code" lines, or the built-in four)
+  const PTYPES = [];
+  function loadPtypes(){
+    const keepName = (PTYPES[+ptypeSel.value] || {}).name;
+    const src = (lists.programs && lists.programs.length) ? lists.programs.map(normProg)
+              : (lists.ptypes && lists.ptypes.length) ? lists.ptypes.map(fromLegacy) : BASE_PTYPES;
+    PTYPES.length = 0;
+    src.filter(Boolean).forEach(t=>PTYPES.push(t));
+    if(!PTYPES.length) BASE_PTYPES.forEach(t=>PTYPES.push(t));
+    ptypeSel.innerHTML = PTYPES.map((t,i)=>`<option value="${i}">${esc(t.name)}</option>`).join("");
+    const i = PTYPES.findIndex(t=>t.name===keepName);
+    ptypeSel.value = i >= 0 ? String(i) : "0";   // an empty value would leave the box blank
+  }
+  loadPtypes();
+  const ptype = ()=> PTYPES[+ptypeSel.value] || PTYPES[0];
+  combo(gradeIn, ()=>{ const all = itemNames(ptype().i1), g = GRADES[$k("channel").value]; return g ? all.filter(o=> !ALL_GRADES.includes(o) || g.includes(o)) : all; });
+  combo(subjIn, ()=> itemNames(ptype().i2));
+  // the two boxes under the program take its titles; a program without a second list hides that box
+  function applyLabels(){
+    const t = ptype();
+    [[gradeIn, t.l1], [subjIn, t.l2]].forEach(([el, lb])=>{
+      el.placeholder = (lb || "") + " – اختر أو اكتب"; el.dataset.lbl = lb || "";
+      const box = el.closest(".combo"); box.hidden = !lb;
+      if(!lb && el.value) el.value = "";
+    });
+  }
+  // a new program: drop a choice that belonged only to the previous one's list
+  let prevT = ptype();
+  ptypeSel.addEventListener("change", ()=>{
+    const t = ptype();
+    [[gradeIn,"i1"],[subjIn,"i2"]].forEach(([el,k])=>{
+      if(el.value && itemNames(prevT[k]).includes(el.value) && !itemNames(t[k]).includes(el.value)) el.value = "";
+    });
+    prevT = t; applyLabels();
+  });
+  // producer / presenter use the same drop-down, filled from the lists
+  combo($k("producer"), ()=> lists.producers || []);
+  combo($k("presenter"), ()=> lists.presenters || []);
+
+  function updateGrades(){
+    // channel changed: clear a grade that belongs to the other channel's list
+    const g = GRADES[$k("channel").value];
+    if(g && ALL_GRADES.includes(gradeIn.value) && !g.includes(gradeIn.value)) gradeIn.value = "";
+  }
+  /* ---------- auto DESCRIPTION code ---------- */
   let lastAuto = null;
   function autoDesc(){
-    const g = gradeIn.value.trim(), sb = subjIn.value.trim(), ep = $k("episode").value.trim();
-    if(!g || !sb || !ep) return "";
-    const t = ptype(), num = String(parseInt(ep,10)||ep).padStart(2,"0");
-    return [t.prefix, GRADE_CODES[g]||g, SUBJECT_CODES[sb]||sb].filter(Boolean).join("_") + `_${t.ep}${num}`;
+    return codeFor(ptype(), gradeIn.value.trim(), subjIn.value.trim(), $k("episode").value.trim());
   }
   function updateDesc(){
     const d = $k("desc1"), a = autoDesc();
     // only overwrite if the field is empty or still holds the previous automatic value
     if(d.value === "" || d.value === lastAuto) d.value = a;
     lastAuto = a;
+    // the code was changed by hand: offer to put the automatic one back
+    const rb = document.getElementById("descAuto"); if(rb) rb.hidden = !a || d.value === a;
   }
   function updateProgram(){
     const g = gradeIn.value.trim(), sb = subjIn.value.trim(), t = ptype();
     const parts = [g, sb].filter(Boolean);
     if(+ptypeSel.value !== 0 && parts.length) parts.unshift(t.name);   // lessons are shown as "grade – subject"
     $k("program").value = parts.join(" – ");
+    $k("pname").value = t.name; applyLabels();
   }
   $k("channel").addEventListener("change", updateGrades);
   // the channel follows from the grade (primary = مدرستنا 1, preparatory = مدرستنا 2), unless a channel was picked by hand
@@ -521,6 +562,10 @@
   }
   gradeIn.addEventListener("change", chFromGrade);
   gradeIn.addEventListener("input", chFromGrade);
+  document.getElementById("descAuto").addEventListener("click", ()=>{
+    const d = $k("desc1"); d.value = autoDesc(); lastAuto = d.value;
+    d.dispatchEvent(new Event("input", {bubbles:true}));
+  });
 
   /* ---------- add print-value spans after every field ---------- */
   const fields = [...document.querySelectorAll("[data-k]")];
@@ -610,7 +655,10 @@
       const old = {"الصف الثالث الإعدادي-النماذج الاسترشادية":[1,"الصف الثالث الإعدادي"],"دليل المعلم":[2,""],"أذاكر لأولادي ازاي":[3,""]}[data.grade];
       if(old){ ptypeSel.value = String(old[0]); gradeIn.value = old[1]; }
     }
+    // the program is found by its name (the list can be reordered by the admin); older copies only have the position
+    if(data && data.pname){ const i = PTYPES.findIndex(t=> t.name === data.pname); if(i >= 0) ptypeSel.value = String(i); }
     if(ptypeSel.selectedIndex < 0) ptypeSel.value = "0";        // older copies saved with an empty program
+    prevT = ptype();
     lastAuto = autoDesc();
     ["grade","subject"].forEach(k=>{ if($k(k).value==="__m") $k(k).value = (data && data[k+"Manual"]) || ""; });
     renderChecks(); sync();
@@ -714,7 +762,7 @@
 
   const dlgC = document.getElementById("dlgConfirm");
   // nothing typed yet (only what fills itself in): start fresh without asking
-  const formEmpty = ()=> fields.every(el=> ["producer","term"].includes(el.dataset.k) || (el.dataset.k === "ptype" && el.value === "0") || !String(el.value||"").trim())
+  const formEmpty = ()=> fields.every(el=> ["producer","term","pname"].includes(el.dataset.k) || (el.dataset.k === "ptype" && el.value === "0") || !String(el.value||"").trim())
     && checks.every(c=> !c);
   document.getElementById("btnNew").onclick = ()=> { if(formEmpty()) document.getElementById("yesNew").click(); else dlgC.showModal(); };
   document.getElementById("noNew").onclick = ()=> dlgC.close();
@@ -742,7 +790,7 @@
   window.applySharedLists = shared => {
     if (!shared) return;
     let changed = false;
-    ["presenters", "ptypes"].forEach(k => {
+    ["presenters", "ptypes", "programs"].forEach(k => {
       if (Array.isArray(shared[k]) && shared[k].length && JSON.stringify(lists[k] || []) !== JSON.stringify(shared[k])) { lists[k] = shared[k].slice(); changed = true; }
     });
     if (!changed) return;
@@ -877,6 +925,8 @@ form.addEventListener("submit", async e => {
 
 /* read what's written in the form */
 const val = k => (document.querySelector('[data-k="' + k + '"]')?.value || "").trim();
+/* the title the program gives a box under it ("الصف", "الموسم"…) */
+const lbl = k => document.querySelector('[data-k="' + k + '"]')?.dataset.lbl || (k === "grade" ? "الصف" : "المادة");
 function collect() {
   const pt = document.querySelector('[data-k="ptype"]');
   return {
@@ -1048,9 +1098,9 @@ subBtn?.addEventListener("click", async () => {
   const d = collect();
   if (!d.code) { alert("الكود (DESCRIPTION) فاضي. اختار البرنامج والصف والمادة واكتب رقم الحلقة الأول."); return; }
   /* every header field is mandatory except Broadcast Date and Duration PART 2 */
-  const REQ = [["recvDate","تاريخ الاستلام (Receiving Date)"],["producer","المنتج (Producer)"],["channel","القناة (Channel)"],["grade","الصف"],["subject","المادة"],["presenter","المقدم (Presenter)"],["episode","رقم الحلقة (Episode No.)"],["term","التيرم (TERM)"],["desc1","الوصف الأول (DESCRIPTION)"],["desc2","الوصف التاني (DESCRIPTION)"],["dur1","مدة الجزء الأول (Duration PART 1)"]];
+  const REQ = [["recvDate","تاريخ الاستلام (Receiving Date)"],["producer","المنتج (Producer)"],["channel","القناة (Channel)"],["grade",lbl("grade")],["subject",lbl("subject")],["presenter","المقدم (Presenter)"],["episode","رقم الحلقة (Episode No.)"],["term","التيرم (TERM)"],["desc1","الوصف الأول (DESCRIPTION)"],["desc2","الوصف التاني (DESCRIPTION)"],["dur1","مدة الجزء الأول (Duration PART 1)"]];
   document.querySelectorAll("[data-k]").forEach(el => { el.style.outline = ""; });
-  const miss = REQ.map(([k, nm]) => ({ el: document.querySelector('[data-k="' + k + '"]'), nm })).filter(x => x.el && !String(x.el.value || "").trim());
+  const miss = REQ.map(([k, nm]) => ({ el: document.querySelector('[data-k="' + k + '"]'), nm })).filter(x => x.el && !x.el.closest("[hidden]") && !String(x.el.value || "").trim());
   if (miss.length) {
     miss.forEach(x => { x.el.style.outline = "2px solid #d22"; x.el.addEventListener("input", () => { x.el.style.outline = ""; }, { once: true }); });
     try { miss[0].el.scrollIntoView({ block: "center" }); miss[0].el.focus(); } catch (e) {}
