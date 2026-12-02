@@ -2341,7 +2341,7 @@ function render() {
     const all = s.eps || [], nDone = all.filter(e => isDone(s, e)).length;
     return `<div class="sdday s${s.studio}"><h3><span class="sdchip">استوديو ${s.studio}</span>Day${pad(s.day)} <small>${dayName(s.date)} ${dmy(s.date)}</small>
       <small class="sdprog">${nDone === all.length ? all.length + " من " + all.length + " اتسلّمت ✓" : nDone + " من " + all.length + " اتسلّمت"}</small></h3>
-      <table><tr><th style="width:23%">الكود</th><th style="width:24%">البرنامج</th><th style="width:12%">المقدم</th><th style="width:12%">منتج التصوير</th><th style="width:17%">الملاحظات</th><th>الحالة</th></tr>`
+      <table><tr><th style="width:23%">الكود</th><th style="width:24%">الفئة</th><th style="width:12%">المقدم</th><th style="width:12%">منتج التصوير</th><th style="width:17%">الملاحظات</th><th>الحالة</th></tr>`
       + eps.map(e => `<tr><td class="c" title="${esc(e.code)}">${esc(e.code)}</td><td title="${esc([e.ptype, e.grade, e.subject].filter(Boolean).join(" – "))}">${esc(progLine(e))}</td><td>${esc(e.presenter || "")}</td><td>${esc(e.producer || "")}</td><td class="nt" title="${esc(e.notes || "")}">${esc(e.notes || "—")}</td>`
         + `<td>${isDone(s, e) ? '<span class="sdst done">تم التسليم ✓</span>' : '<span class="sdst shot">تم التصوير</span>'}</td></tr>`).join("")
       + `</table></div>`;
