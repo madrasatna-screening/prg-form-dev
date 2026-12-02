@@ -110,10 +110,10 @@
         <div class="msg" id="lsm"></div>
       </div>
       <div class="card">
-        <b>البرامج وشكل الكود</b>
-        <div class="msg">كل برنامج (القايمة الرئيسية) ليه قايمتين تحته: <b>فرعي 1</b> و<b>فرعي 2</b> (زي الصف والمادة، أو اسم البرنامج والموسم)، وشكل للكود اللي بيتكتب أوتوماتيك في الاستمارة. أي تعديل هنا بيتحفظ على طول ويوصل للكل.</div>
+        <b>الفئات وشكل الكود</b>
+        <div class="msg">كل فئة (القايمة الرئيسية) ليها قايمتين تحتها: <b>فرعي 1</b> و<b>فرعي 2</b> (زي الصف والمادة، أو اسم البرنامج والموسم)، وشكل للكود اللي بيتكتب أوتوماتيك في الاستمارة. أي تعديل هنا بيتحفظ على طول ويوصل للكل.</div>
         <div class="scroll" style="margin-top:8px"><table id="pgt"></table></div>
-        <button class="btn p" id="pgAdd" style="margin-top:8px">➕ برنامج جديد</button>
+        <button class="btn p" id="pgAdd" style="margin-top:8px">➕ فئة جديدة</button>
         <div class="msg" id="pgm"></div>
       </div>
     </section>
@@ -497,7 +497,7 @@ async function loadLists() {
     $("lsPres").value = pick(x.presenters, local.presenters, DEF_PRES).join("\n");
     PROGS = (x.programs && x.programs.length ? x.programs.map(normProg) : pick(x.ptypes, local.ptypes, DEF_PT).map(fromLegacy)).filter(Boolean);
     renderProgs();
-    pgmsg(x.programs && x.programs.length ? "" : "البرامج لسه محفوظة بالشكل القديم. أول ما تعدّل أي برنامج هتتحفظ بالشكل الجديد (الأكواد الحالية مش هتتغيّر).", !!(x.programs && x.programs.length));
+    pgmsg(x.programs && x.programs.length ? "" : "الفئات لسه محفوظة بالشكل القديم. أول ما تعدّل أي فئة هتتحفظ بالشكل الجديد (الأكواد الحالية مش هتتغيّر).", !!(x.programs && x.programs.length));
     $("lsDir").value = pick(x.directors, null, DEF_DIR).join("\n");
     if (!s.exists()) lsmsg("القوائم لسه ما اتحفظتش هنا. راجعها ودوس «حفظ القوائم» عشان توصل للكل.", false);
   } catch (err) { lsmsg("خطأ: " + (err.code || err.message), false); }
@@ -562,7 +562,7 @@ function legacyLine(p) {
 }
 const sampleOf = p => codeFor(p, itemNames(p.i1)[0] || (p.l1 ? "…" : ""), itemNames(p.i2)[0] || (p.l2 ? "…" : ""), "1") || "—";
 function renderProgs() {
-  $("pgt").innerHTML = "<tr><th>#</th><th>البرنامج (رئيسي)</th><th>فرعي 1</th><th>فرعي 2</th><th>شكل الكود</th><th>مثال</th><th></th></tr>"
+  $("pgt").innerHTML = "<tr><th>#</th><th>الفئة</th><th>فرعي 1</th><th>فرعي 2</th><th>شكل الكود</th><th>مثال</th><th></th></tr>"
     + PROGS.map((p, i) => '<tr><td>' + (i + 1) + '</td><td><b>' + esc(p.name) + '</b></td>'
       + '<td>' + (p.l1 ? esc(p.l1) + ' <span class="msg">(' + itemNames(p.i1).length + ')</span>' : '—') + '</td>'
       + '<td>' + (p.l2 ? esc(p.l2) + ' <span class="msg">(' + itemNames(p.i2).length + ')</span>' : '—') + '</td>'
@@ -587,7 +587,7 @@ $("pgt").addEventListener("click", async e => {
   if (mv) { const [i, d] = mv; [PROGS[i], PROGS[i + d]] = [PROGS[i + d], PROGS[i]]; renderProgs(); await saveProgs("✓ اتحفظ الترتيب."); return; }
   if (t.dataset.pgdel !== undefined) {
     const i = +t.dataset.pgdel;
-    if (PROGS.length < 2) return pgmsg("لازم يفضل برنامج واحد على الأقل.", false);
+    if (PROGS.length < 2) return pgmsg("لازم تفضل فئة واحدة على الأقل.", false);
     if (!confirm("تحذف «" + PROGS[i].name + "» من القايمة؟\nالتسليمات القديمة بتاعته مش هتتأثر.")) return;
     PROGS.splice(i, 1); renderProgs(); await saveProgs("✓ اتحذف.");
   }
@@ -599,14 +599,14 @@ function editProg(idx) {
   box.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99;display:flex;align-items:center;justify-content:center";
   const ta = (id, v) => '<textarea id="' + id + '" rows="8" dir="auto" placeholder="الاسم | الكود">' + esc((v || []).join("\n")) + '</textarea>';
   box.innerHTML = '<div style="background:#fff;border-radius:10px;max-width:760px;width:96vw;max-height:94vh;overflow:auto;padding:16px;direction:rtl">'
-    + '<div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:10px"><b>' + (idx >= 0 ? "تعديل برنامج" : "برنامج جديد") + '</b><button class="btn" data-x="1">إلغاء</button></div>'
-    + '<label>اسم البرنامج (القايمة الرئيسية)</label><input id="pe_name" style="width:100%" value="' + esc(p.name) + '">'
+    + '<div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:10px"><b>' + (idx >= 0 ? "تعديل فئة" : "فئة جديدة") + '</b><button class="btn" data-x="1">إلغاء</button></div>'
+    + '<label>اسم الفئة (القايمة الرئيسية)</label><input id="pe_name" style="width:100%" value="' + esc(p.name) + '">'
     + '<div class="row" style="align-items:flex-start;margin-top:10px">'
     + '<div style="flex:1 1 300px"><label>عنوان فرعي 1</label><input id="pe_l1" style="width:100%" placeholder="مثلاً: الصف / اسم البرنامج" value="' + esc(p.l1) + '">' + ta("pe_i1", p.i1) + '</div>'
     + '<div style="flex:1 1 300px"><label>عنوان فرعي 2</label><input id="pe_l2" style="width:100%" placeholder="مثلاً: المادة / الموسم (فاضي = مفيش)" value="' + esc(p.l2) + '">' + ta("pe_i2", p.i2) + '</div>'
     + '</div>'
     + '<div class="msg">كل اختيار في سطر لوحده، والكود بتاعه بعد علامة | — مثال: <span dir="ltr">الصف الأول الإعدادي | Prep01</span>. اختيار من غير كود بيدخل الكود باسمه. لو العنوان فاضي، الخانة دي مش هتظهر في الاستمارة.</div>'
-    + '<div class="row" style="margin-top:6px"><div><label>انسخ القايمتين من برنامج تاني</label><select id="pe_from"><option value="">—</option>'
+    + '<div class="row" style="margin-top:6px"><div><label>انسخ القايمتين من فئة تانية</label><select id="pe_from"><option value="">—</option>'
     + PROGS.map((q, i) => i === idx ? "" : '<option value="' + i + '">' + esc(q.name) + '</option>').join("") + '</select></div><button class="btn" data-copy="1">نسخ</button></div>'
     + '<label style="margin-top:12px">شكل الكود</label>'
     + '<div class="row" style="flex-wrap:nowrap"><input id="pe_tpl" dir="ltr" style="flex:1;min-width:0;text-align:left;font-family:monospace" value="' + esc(p.tpl) + '">'
@@ -614,7 +614,7 @@ function editProg(idx) {
     + '<div class="msg"><span dir="ltr">{1}</span> = كود فرعي 1، <span dir="ltr">{2}</span> = كود فرعي 2، <span dir="ltr">{N}</span> = رقم الحلقة (01، 02 … 10). أي حاجة تانية بتتكتب زي ما هي. مثال: <span dir="ltr">{1}_{2}_Namozg-D{N}</span></div>'
     + '<div style="margin-top:8px">مثال للكود: <b dir="ltr" id="pe_ex"></b></div>'
     + '<div class="msg" id="pe_msg"></div>'
-    + '<button class="btn p" data-save="1" style="margin-top:8px">حفظ البرنامج</button>'
+    + '<button class="btn p" data-save="1" style="margin-top:8px">حفظ الفئة</button>'
     + '</div>';
   document.body.appendChild(box);
   const q = id => box.querySelector("#" + id);
@@ -630,13 +630,13 @@ function editProg(idx) {
     if (b.dataset.copy) { const f = PROGS[+q("pe_from").value]; if (!f) return; q("pe_l1").value = f.l1; q("pe_i1").value = f.i1.join("\n"); q("pe_l2").value = f.l2; q("pe_i2").value = f.i2.join("\n"); ex(); return; }
     if (b.dataset.save) {
       const c = cur();
-      if (!c.name) return emsg("اكتب اسم البرنامج.");
-      if (PROGS.some((x, i) => i !== idx && x.name === c.name)) return emsg("فيه برنامج بنفس الاسم.");
+      if (!c.name) return emsg("اكتب اسم الفئة.");
+      if (PROGS.some((x, i) => i !== idx && x.name === c.name)) return emsg("فيه فئة بنفس الاسم.");
       if (!c.tpl.includes("{N}")) return emsg("شكل الكود لازم يكون فيه رقم الحلقة {N}، وإلا كل الحلقات هتاخد نفس الكود.");
       if (c.tpl.includes("{1}") && !c.l1) return emsg("الكود فيه {1} بس فرعي 1 ملوش عنوان.");
       if (c.tpl.includes("{2}") && !c.l2) return emsg("الكود فيه {2} بس فرعي 2 ملوش عنوان.");
       if (/[\s\/\\:*?"<>|#%]/.test(c.tpl.replace(/\{[12N]\}/g, ""))) return emsg("شكل الكود فيه مسافة أو رمز مش مسموح (/ \\ : * ? \" < > | # %).");
-      if (idx >= 0 && PROGS[idx].name !== c.name && !confirm("هتغيّر اسم البرنامج من «" + PROGS[idx].name + "» لـ«" + c.name + "». التسليمات القديمة هتفضل بالاسم القديم. تكمّل؟")) return;
+      if (idx >= 0 && PROGS[idx].name !== c.name && !confirm("هتغيّر اسم الفئة من «" + PROGS[idx].name + "» لـ«" + c.name + "». التسليمات القديمة هتفضل بالاسم القديم. تكمّل؟")) return;
       const keep = PROGS.slice();
       if (idx >= 0) PROGS[idx] = c; else PROGS.push(c);
       b.disabled = true;
