@@ -379,16 +379,11 @@ async function loadUsers() {
   const list = snap.docs.map(d => ({ uid: d.id, ...d.data() })).sort((a, b) => String(a.username).localeCompare(b.username));
   USERS = Object.fromEntries(list.map(u => [u.uid, u]));
   $("ut").innerHTML = "<tr><th>المستخدم</th><th>الاسم</th><th>الدور</th><th>غيّر الباسورد المؤقت؟</th><th></th></tr>"
-    + list.map(u => `<tr><td>${esc(u.username)}</td><td>${esc(u.displayName || "")}</td><td><select data-role="${esc(u.uid)}"><option value="producer"${u.role === "library" || u.role === "shoot" ? "" : " selected"}>منتج مونتاج</option><option value="library"${u.role === "library" ? " selected" : ""}>مشاهد (مكتبة)</option><option value="shoot"${u.role === "shoot" ? " selected" : ""}>منتج تصوير</option></select></td><td>${u.mustChange ? "لسه" : "أيوه"}</td><td><button class="btn" data-uedit="${esc(u.uid)}">تعديل</button> <button class="btn d" data-stop="${esc(u.uid)}">إيقاف</button></td></tr>`).join("");
+    + list.map(u => `<tr><td>${esc(u.username)}</td><td>${esc(u.displayName || "")}</td><td>${esc(ROLE_NAMES[roleOf(u)])}</td><td>${u.mustChange ? "لسه" : "أيوه"}</td><td><button class="btn" data-uedit="${esc(u.uid)}">تعديل</button> <button class="btn d" data-stop="${esc(u.uid)}">إيقاف</button></td></tr>`).join("");
 }
-$("ut").addEventListener("change", async e => {
-  const s = e.target.closest("select[data-role]"); if (!s) return;
-  try {
-    await updateDoc(doc(db, "allowed", s.dataset.role), { role: s.value });
-    if (s.value === "library") { const v = await readViewers(); if (v.list.length) await updateDoc(doc(db, "allowed", s.dataset.role), { viewers: v.list }); }
-  }
-  catch (err) { alert("خطأ: " + (err.code || err.message)); await loadUsers(); }
-});
+/* the role is shown as text in the table; it changes only from «تعديل», with a save button and a confirmation */
+const ROLE_NAMES = { producer: "منتج مونتاج", library: "مشاهد (مكتبة)", shoot: "منتج تصوير" };
+const roleOf = u => (u.role === "library" || u.role === "shoot") ? u.role : "producer";
 $("ut").addEventListener("click", async e => {
   const ue = e.target.closest("[data-uedit]"); if (ue) { editUser(ue.dataset.uedit); return; }
   const b = e.target.closest("[data-stop]"); if (!b) return;
@@ -409,6 +404,12 @@ function editUser(uid) {
     + '<div class="row" style="flex-wrap:nowrap"><input id="eu_name" style="flex:1;min-width:0" value="' + esc(u.displayName || "") + '"><button class="btn p" data-savename="1">حفظ الاسم</button></div>'
     + '<div class="msg" id="eu_nmsg"></div>'
     + '<hr style="border:0;border-top:1px solid #ddd;margin:14px 0">'
+    + '<label>الدور</label>'
+    + '<div class="row" style="flex-wrap:nowrap"><select id="eu_role" style="flex:1;min-width:0">'
+    + Object.entries(ROLE_NAMES).map(([v, t]) => '<option value="' + v + '"' + (v === roleOf(u) ? " selected" : "") + '>' + t + '</option>').join("")
+    + '</select><button class="btn p" data-saverole="1">حفظ الدور</button></div>'
+    + '<div class="msg" id="eu_rmsg"></div>'
+    + '<hr style="border:0;border-top:1px solid #ddd;margin:14px 0">'
     + '<label>باسورد مؤقت جديد (لو نسي الباسورد بتاعه)</label>'
     + '<div class="row" style="flex-wrap:nowrap"><input id="eu_pw" dir="ltr" style="flex:1;min-width:0" placeholder="6 حروف على الأقل" autocomplete="off"><button class="btn p" data-setpw="1">تعيين</button></div>'
     + '<div class="msg">ابعتله الباسورد ده، وأول ما يدخل بيه هيُطلب منه يغيّره.</div>'
@@ -423,6 +424,19 @@ function editUser(uid) {
       t.disabled = true;
       try { await updateDoc(doc(db, "allowed", uid), { displayName: name }); m("#eu_nmsg", "✓ اتحفظ. التسليمات القديمة هتفضل بالاسم القديم.", true); loadUsers(); }
       catch (err) { m("#eu_nmsg", "معرفتش أحفظ: " + (err.code || err.message), false); }
+      t.disabled = false;
+    }
+    if (t.dataset.saverole) {
+      const r = box.querySelector("#eu_role").value;
+      if (r === roleOf(u)) return m("#eu_rmsg", "ده نفس دوره الحالي.", false);
+      if (!confirm("تغيّر دور «" + u.username + "» من «" + ROLE_NAMES[roleOf(u)] + "» لـ «" + ROLE_NAMES[r] + "»؟\nالصفحات اللي بيدخلها هتتغيّر من أول ما يفتح الموقع تاني.")) return;
+      t.disabled = true;
+      try {
+        await updateDoc(doc(db, "allowed", uid), { role: r });
+        // a library account gets the list of screener names it picks from
+        if (r === "library") { const v = await readViewers(); if (v.list.length) await updateDoc(doc(db, "allowed", uid), { viewers: v.list }); }
+        u.role = r; m("#eu_rmsg", "✓ اتغيّر الدور لـ «" + ROLE_NAMES[r] + "».", true); loadUsers();
+      } catch (err) { m("#eu_rmsg", "معرفتش أغيّر الدور: " + (err.code || err.message), false); }
       t.disabled = false;
     }
     if (t.dataset.setpw) {
