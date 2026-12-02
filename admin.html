@@ -90,7 +90,7 @@
         <div class="msg">لو الاسم موجود قبل كده وكان موقوف، اكتب نفس باسورده وهيتفعّل تاني. أول ما المستخدم يدخل بالباسورد اللي إنت كتبته، الاستمارة هتطلب منه يغيّره.</div>
       </div>
       <div class="card"><b>المستخدمين المفعّلين</b> <span id="uc"></span>
-        <div class="row" style="margin:8px 0"><div><label>عرض</label><select id="uf"><option value="">الكل</option><option value="producer">منتج مونتاج</option><option value="library">رقابة</option><option value="shoot">منتج تصوير</option></select></div></div>
+        <div class="row" style="margin:8px 0"><div><label>عرض</label><select id="ufil"><option value="">الكل</option><option value="producer">منتج مونتاج</option><option value="library">رقابة</option><option value="shoot">منتج تصوير</option></select></div></div>
         <div class="scroll"><table id="ut"></table></div>
         <div class="msg">لتغيير باسورد مستخدم: امسحه من Firebase Console (Authentication ← Users)، وأضفه هنا من جديد.</div>
       </div>
@@ -361,12 +361,12 @@ async function loadUsers() {
   const snap = await getDocs(collection(db, "allowed"));
   const list = snap.docs.map(d => ({ uid: d.id, ...d.data() })).sort((a, b) => String(a.username).localeCompare(b.username));
   USERS = Object.fromEntries(list.map(u => [u.uid, u]));
-  const f = $("uf").value, shown = f ? list.filter(u => roleOf(u) === f) : list;
+  const f = $("ufil").value, shown = f ? list.filter(u => roleOf(u) === f) : list;
   $("uc").textContent = "(" + shown.length + ")";
   $("ut").innerHTML = "<tr><th>المستخدم</th><th>الاسم</th><th>الدور</th><th>غيّر الباسورد المؤقت؟</th><th></th></tr>"
     + shown.map(u => `<tr><td>${esc(u.username)}</td><td>${esc(u.displayName || "")}</td><td>${esc(ROLE_NAMES[roleOf(u)])}</td><td>${u.mustChange ? "لسه" : "أيوه"}</td><td><button class="btn" data-uedit="${esc(u.uid)}">تعديل</button> <button class="btn d" data-stop="${esc(u.uid)}">إيقاف</button></td></tr>`).join("");
 }
-$("uf").addEventListener("change", loadUsers);
+$("ufil").addEventListener("change", loadUsers);
 /* the role is shown as text in the table; it changes only from «تعديل», with a save button and a confirmation */
 const ROLE_NAMES = { producer: "منتج مونتاج", library: "رقابة", shoot: "منتج تصوير" };
 const roleOf = u => (u.role === "library" || u.role === "shoot") ? u.role : "producer";
