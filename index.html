@@ -2238,7 +2238,12 @@ ov.addEventListener("click", e => { if (e.target === ov && !document.body.classL
   .sdov[hidden]{display:none}
   .sdov header{display:flex;align-items:center;gap:10px;padding:12px 16px;background:#1d2733;color:#fff}
   .sdov header h2{margin:0;font-size:17px;flex:1}
-  .sdov header button{border:0;border-radius:6px;padding:6px 12px;background:#e3e6ea;cursor:pointer;font:inherit}
+  .sdov header button{display:inline-flex;align-items:center;gap:7px;border-radius:8px;padding:7px 14px;cursor:pointer;font:inherit;font-size:14px;font-weight:600}
+  .sdov header button .ic{font-size:17px;line-height:1}
+  #sdRebuild{background:transparent;color:#fff;border:1.5px solid rgba(255,255,255,.55)}
+  #sdRebuild:hover{background:rgba(255,255,255,.12)}
+  #sdClose{background:#fff;color:#1d2733;border:1.5px solid #fff}
+  #sdClose:hover{background:#e9ecf0}
   .sdbody{overflow:auto;padding:14px 20px;flex:1}
   .sdf{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px}
   .sdf label{display:block;font-size:12px;font-weight:700;margin-bottom:3px}
@@ -2258,10 +2263,10 @@ ov.addEventListener("click", e => { if (e.target === ov && !document.body.classL
   .sdday h3{margin:0;font-size:14px;padding:9px 12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid #e1e4e8}
   .sdchip{background:var(--sl);color:var(--sd);padding:2px 11px;border-radius:12px;font-size:13px}
   .sdday h3 small{font-weight:400;color:#4a5562;font-size:13px}
-  .sdday h3 .sdprog{margin-right:auto}
+  .sdday h3 .sdprog{margin-right:auto;font-size:14.5px;font-weight:700;color:var(--sd)}
   .sdday table{border-collapse:collapse;width:100%;font-size:13px;table-layout:fixed}
   .sdday td,.sdday th{border-top:1px solid #eef0f3;padding:7px 12px;text-align:right;overflow:hidden;text-overflow:ellipsis}
-  .sdday th{font-size:12px;font-weight:400;color:#6a7480;border-top:0}
+  .sdday th{font-size:14px;font-weight:700;color:#2f3a46;border-top:0;background:#f7f8fa}
   .sdday td.c{direction:ltr;text-align:right;white-space:nowrap;font-family:Consolas,Menlo,monospace;font-size:12.5px}
   .sdst{display:inline-block;padding:3px 11px;border-radius:12px;font-size:12px;font-weight:700;white-space:nowrap}
   .sdst.shot{background:#E6F1FB;color:#0C447C}
@@ -2270,7 +2275,7 @@ ov.addEventListener("click", e => { if (e.target === ov && !document.body.classL
   @media print{.sdov{display:none!important}}
 </style>
 <div class="sdov" id="sdov" hidden>
-  <header><h2>📅 التصوير — الـ3 استوديوهات</h2><button type="button" id="sdRebuild" hidden title="يبني حالات التسليم من الأول من كل التسليمات">🔄 تحديث حالات التسليم</button><button type="button" id="sdClose">إغلاق ✕</button></header>
+  <header><h2>📅 التصوير — الـ3 استوديوهات</h2><button type="button" id="sdRebuild" hidden title="يبني حالات التسليم من الأول من كل التسليمات"><span class="ic">↻</span><span class="tx">تحديث حالات التسليم</span></button><button type="button" id="sdClose"><span class="ic">✕</span>إغلاق</button></header>
   <div class="sdbody">
     <div class="sdf">
       <div><label>التيرم</label><select id="sdTerm"><option>التيرم الأول</option><option>التيرم الثاني</option><option>الصيف</option></select></div>
@@ -2357,10 +2362,10 @@ $("sdClose").onclick = () => { $("sdov").hidden = true; stopAll(); };
 
 /* admin: build the delivered list again from every delivery (needed once, the first time) */
 $("sdRebuild").onclick = async () => {
-  const b = $("sdRebuild"); b.disabled = true; b.textContent = "⏳ جاري التحديث…";
-  try { const r = await httpsCallable(getFunctions(app, "europe-west1"), "rebuildDelivered")(); b.textContent = "✓ اتحدّث (" + r.data.count + " كود)"; }
-  catch (err) { alert("معرفتش أحدّث: " + (err.code || err.message)); b.textContent = "🔄 تحديث حالات التسليم"; }
-  setTimeout(() => { b.disabled = false; b.textContent = "🔄 تحديث حالات التسليم"; }, 4000);
+  const b = $("sdRebuild"), tx = b.querySelector(".tx"); b.disabled = true; tx.textContent = "جاري التحديث…";
+  try { const r = await httpsCallable(getFunctions(app, "europe-west1"), "rebuildDelivered")(); tx.textContent = "اتحدّث (" + r.data.count + " كود)"; }
+  catch (err) { alert("معرفتش أحدّث: " + (err.code || err.message)); }
+  setTimeout(() => { b.disabled = false; tx.textContent = "تحديث حالات التسليم"; }, 4000);
 };
 
 onAuthStateChanged(auth, async u => {
