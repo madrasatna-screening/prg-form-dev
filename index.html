@@ -2243,20 +2243,29 @@ ov.addEventListener("click", e => { if (e.target === ov && !document.body.classL
   .sdf{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px}
   .sdf label{display:block;font-size:12px;font-weight:700;margin-bottom:3px}
   .sdf select,.sdf input{font:inherit;font-size:13px;padding:6px 8px;border:1px solid #9aa4b0;border-radius:6px;background:#fff}
-  .sdsum{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
-  .sdcard{background:#fff;border-radius:10px;padding:10px 14px;box-shadow:0 1px 4px rgba(0,0,0,.08);min-width:200px;flex:1}
-  .sdcard b{display:block;font-size:15px;margin-bottom:4px}
-  .sdcard span{font-size:13px;color:#4a5562}
-  .sdday{background:#fff;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.08);margin-bottom:12px;overflow:hidden}
-  .sdday h3{margin:0;font-size:14px;padding:9px 12px;background:#eef0f3;display:flex;gap:10px;flex-wrap:wrap}
-  .sdday h3 small{font-weight:400;color:#4a5562}
-  .sdday table{border-collapse:collapse;width:100%;font-size:13px}
-  .sdday td,.sdday th{border-top:1px solid #e1e4e8;padding:6px 10px;text-align:right}
-  .sdday th{font-size:12px;color:#4a5562;background:#fafbfc}
-  .sdday td.c{direction:ltr;text-align:left;white-space:nowrap;font-family:monospace}
-  .sdst{display:inline-block;padding:3px 10px;border-radius:12px;font-size:12px;font-weight:700;white-space:nowrap}
-  .sdst.shot{background:#dbe8fb;color:#1f4f99}
-  .sdst.done{background:#d4edda;color:#1d6b33}
+  .sdsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:16px}
+  .sdcard{border-radius:12px;padding:12px 14px;background:var(--sl);color:var(--sm)}
+  .sdcard b{display:block;font-size:16px;color:var(--sd);margin-bottom:6px}
+  .sdnums{display:flex;gap:16px;margin-bottom:8px;font-size:13px}
+  .sdnums strong{font-size:20px;color:var(--sd);margin-left:3px}
+  .sdbar{height:7px;border-radius:4px;background:var(--sb);overflow:hidden}
+  .sdbar i{display:block;height:100%;background:var(--sm)}
+  .sdcard small{display:block;margin-top:5px;font-size:12.5px}
+  .s1{--sl:#E6F1FB;--sb:#B5D4F4;--sm:#185FA5;--sd:#0C447C}
+  .s2{--sl:#E1F5EE;--sb:#9FE1CB;--sm:#0F6E56;--sd:#085041}
+  .s3{--sl:#FAECE7;--sb:#F5C4B3;--sm:#993C1D;--sd:#712B13}
+  .sdday{background:#fff;border:1px solid #e1e4e8;border-right:5px solid var(--sm);margin-bottom:12px;max-width:1200px}
+  .sdday h3{margin:0;font-size:14px;padding:9px 12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid #e1e4e8}
+  .sdchip{background:var(--sl);color:var(--sd);padding:2px 11px;border-radius:12px;font-size:13px}
+  .sdday h3 small{font-weight:400;color:#4a5562;font-size:13px}
+  .sdday h3 .sdprog{margin-right:auto}
+  .sdday table{border-collapse:collapse;width:100%;font-size:13px;table-layout:fixed}
+  .sdday td,.sdday th{border-top:1px solid #eef0f3;padding:7px 12px;text-align:right;overflow:hidden;text-overflow:ellipsis}
+  .sdday th{font-size:12px;font-weight:400;color:#6a7480;border-top:0}
+  .sdday td.c{direction:ltr;text-align:right;white-space:nowrap;font-family:Consolas,Menlo,monospace;font-size:12.5px}
+  .sdst{display:inline-block;padding:3px 11px;border-radius:12px;font-size:12px;font-weight:700;white-space:nowrap}
+  .sdst.shot{background:#E6F1FB;color:#0C447C}
+  .sdst.done{background:#EAF3DE;color:#27500A}
   .sdempty{padding:30px;text-align:center;color:#555}
   @media print{.sdov{display:none!important}}
 </style>
@@ -2266,7 +2275,7 @@ ov.addEventListener("click", e => { if (e.target === ov && !document.body.classL
     <div class="sdf">
       <div><label>التيرم</label><select id="sdTerm"><option>التيرم الأول</option><option>التيرم الثاني</option><option>الصيف</option></select></div>
       <div><label>الاستوديو</label><select id="sdStudio"><option value="">الكل</option><option value="1">استوديو 1</option><option value="2">استوديو 2</option><option value="3">استوديو 3</option></select></div>
-      <div><label>الحالة</label><select id="sdState"><option value="">الكل</option><option value="shot">تم التصوير (لسه ما اتسلّمتش)</option><option value="done">تم التسليم</option></select></div>
+      <div><label>الحالة</label><select id="sdState"><option value="">الكل</option><option value="shot">تم التصوير</option><option value="done">تم التسليم</option></select></div>
       <div><label>بحث</label><input id="sdQ" placeholder="كود / مقدم / برنامج"></div>
     </div>
     <div class="sdsum" id="sdSum"></div>
@@ -2288,6 +2297,11 @@ const termKey = t => t === "التيرم الثاني" ? "T2" : t === "الصي�
 const delKey = (code, term) => encodeURIComponent(String(code)) + "~" + termKey(term);
 const pad = n => String(n).padStart(2, "0");
 const dmy = d => d ? d.split("-").reverse().join("/") : "—";
+const dayName = d => { try { return d ? new Date(d + "T12:00:00").toLocaleDateString("ar-EG", { weekday: "long" }) : ""; } catch (e) { return ""; } };
+// "الصف الثالث الإعدادي" → "3 إعدادي", so a program fits on one line
+const ORD = { "الأول": 1, "الثاني": 2, "الثالث": 3, "الرابع": 4, "الخامس": 5, "السادس": 6 };
+const shortGrade = g => { const m = String(g || "").match(/^الصف (\S+) (الابتدائي|الإعدادي)$/); return m && ORD[m[1]] ? ORD[m[1]] + " " + m[2].replace(/^ال/, "") : (g || ""); };
+const progLine = e => [e.ptype, shortGrade(e.grade), e.subject].filter(Boolean).join(" · ");
 
 /* toolbar button, for montage producers and the admin (not the library) */
 const btn = document.createElement("button");
@@ -2303,8 +2317,10 @@ function render() {
   // summary per studio (whole term, before the search and state filters)
   $("sdSum").innerHTML = [1, 2, 3].filter(n => !st || String(n) === st).map(n => {
     const ds = days.filter(s => s.studio === n), eps = ds.flatMap(s => (s.eps || []).map(e => [s, e]));
-    const done = eps.filter(([s, e]) => isDone(s, e)).length;
-    return `<div class="sdcard"><b>استوديو ${n}</b><span>${ds.length} يوم تصوير · ${eps.length} حلقة · ${done} اتسلّمت · ${eps.length - done} لسه</span></div>`;
+    const done = eps.filter(([s, e]) => isDone(s, e)).length, pct = eps.length ? Math.round(done * 100 / eps.length) : 0;
+    return `<div class="sdcard s${n}"><b>استوديو ${n}</b>
+      <div class="sdnums"><span><strong>${ds.length}</strong>${ds.length === 1 ? "يوم" : "أيام"}</span><span><strong>${eps.length}</strong>حلقة</span></div>
+      <div class="sdbar"><i style="width:${pct}%"></i></div><small>${done} اتسلّمت · ${eps.length - done} لسه</small></div>`;
   }).join("");
   const html = days.map(s => {
     const eps = (s.eps || []).filter(e => {
@@ -2315,10 +2331,11 @@ function render() {
     });
     if (!eps.length) return "";
     const all = s.eps || [], nDone = all.filter(e => isDone(s, e)).length;
-    return `<div class="sdday"><h3>استوديو ${s.studio} · Day${pad(s.day)} <small>${dmy(s.date)} · ${all.length} حلقة · ${nDone} اتسلّمت</small></h3>
-      <table><tr><th>الكود</th><th>البرنامج</th><th>المقدم</th><th>الحالة</th></tr>`
-      + eps.map(e => `<tr><td class="c">${esc(e.code)}</td><td>${esc([e.ptype, e.grade, e.subject].filter(Boolean).join(" – "))}</td><td>${esc(e.presenter || "")}</td>`
-        + `<td>${isDone(s, e) ? '<span class="sdst done">تم التسليم</span>' : '<span class="sdst shot">تم التصوير</span>'}</td></tr>`).join("")
+    return `<div class="sdday s${s.studio}"><h3><span class="sdchip">استوديو ${s.studio}</span>Day${pad(s.day)} <small>${dayName(s.date)} ${dmy(s.date)}</small>
+      <small class="sdprog">${nDone === all.length ? all.length + " من " + all.length + " اتسلّمت ✓" : nDone + " من " + all.length + " اتسلّمت"}</small></h3>
+      <table><tr><th style="width:34%">الكود</th><th style="width:36%">البرنامج</th><th style="width:16%">المقدم</th><th>الحالة</th></tr>`
+      + eps.map(e => `<tr><td class="c" title="${esc(e.code)}">${esc(e.code)}</td><td title="${esc([e.ptype, e.grade, e.subject].filter(Boolean).join(" – "))}">${esc(progLine(e))}</td><td>${esc(e.presenter || "")}</td>`
+        + `<td>${isDone(s, e) ? '<span class="sdst done">تم التسليم ✓</span>' : '<span class="sdst shot">تم التصوير</span>'}</td></tr>`).join("")
       + `</table></div>`;
   }).join("");
   $("sdDays").innerHTML = html || '<div class="sdempty">مفيش أيام تصوير متسجّلة بالاختيارات دي.</div>';
