@@ -52,7 +52,7 @@
     <div class="tabs">
       <button class="btn on" data-tab="subs">التسليمات</button>
       <button class="btn" data-tab="users">المستخدمين</button>
-      <button class="btn" data-tab="viewers">المشاهدين</button>
+      <button class="btn" data-tab="viewers">أسماء المشاهدين (SCREENER)</button>
       <button class="btn" data-tab="lists">القوائم</button>
       <button class="btn" data-tab="report">تقرير المشاهدة</button>
     </div>
@@ -84,7 +84,7 @@
           <div><label>اسم المستخدم (إنجليزي)</label><input id="nu" dir="ltr" autocapitalize="none" placeholder="ahmed"></div>
           <div><label>الباسورد (6 حروف على الأقل)</label><input id="np" dir="ltr"></div>
           <div><label>الاسم بالعربي (بيظهر في خانة المنتج)</label><input id="nn" placeholder="أحمد ضياء"></div>
-          <div><label>الدور</label><select id="nr"><option value="producer">منتج مونتاج</option><option value="library">مشاهد (مكتبة)</option><option value="shoot">منتج تصوير</option></select></div>
+          <div><label>الدور</label><select id="nr"><option value="producer">منتج مونتاج</option><option value="library">حساب المكتبة</option><option value="shoot">منتج تصوير</option></select></div>
           <button class="btn p" type="submit">إضافة</button>
         </form>
         <div class="msg" id="um"></div>
@@ -98,15 +98,15 @@
 
     <section id="tab-viewers" hidden>
       <div class="card">
-        <b>إضافة مشاهد للقائمة</b>
+        <b>إضافة اسم مشاهد</b>
         <form id="vf" class="row" style="margin-top:8px">
           <div><label>اسم المشاهد</label><input id="vn" placeholder="أحمد إمام"></div>
           <button class="btn p" type="submit">إضافة</button>
         </form>
         <div class="msg" id="vm"></div>
-        <div class="msg">القائمة دي هي اللي بتظهر للمشاهد في خانة الاسم تحت SCREENER. حذف اسم من القائمة مبيمسحش مراجعاته القديمة.</div>
+        <div class="msg">دي <b>مش حسابات دخول</b>: المكتبة بتدخل بحساب مشترك دوره «حساب المكتبة» (من تبويب المستخدمين). الأسماء دي هي اللي بتظهر تحت SCREENER في الاستمارة، وكل مشاهد بيختار اسمه وهو بيراجع الحلقة. حذف اسم من القائمة مبيمسحش مراجعاته القديمة.</div>
       </div>
-      <div class="card"><b>المشاهدين</b>
+      <div class="card"><b>أسماء المشاهدين</b>
         <div class="scroll"><table id="vt"></table></div>
       </div>
     </section>
@@ -382,7 +382,7 @@ async function loadUsers() {
     + list.map(u => `<tr><td>${esc(u.username)}</td><td>${esc(u.displayName || "")}</td><td>${esc(ROLE_NAMES[roleOf(u)])}</td><td>${u.mustChange ? "لسه" : "أيوه"}</td><td><button class="btn" data-uedit="${esc(u.uid)}">تعديل</button> <button class="btn d" data-stop="${esc(u.uid)}">إيقاف</button></td></tr>`).join("");
 }
 /* the role is shown as text in the table; it changes only from «تعديل», with a save button and a confirmation */
-const ROLE_NAMES = { producer: "منتج مونتاج", library: "مشاهد (مكتبة)", shoot: "منتج تصوير" };
+const ROLE_NAMES = { producer: "منتج مونتاج", library: "حساب المكتبة", shoot: "منتج تصوير" };
 const roleOf = u => (u.role === "library" || u.role === "shoot") ? u.role : "producer";
 $("ut").addEventListener("click", async e => {
   const ue = e.target.closest("[data-uedit]"); if (ue) { editUser(ue.dataset.uedit); return; }
@@ -496,7 +496,7 @@ async function loadViewers() {
   $("vt").innerHTML = "<tr><th>الاسم</th><th></th></tr>"
     + (VIEW.list.length ? VIEW.list.map(n => '<tr><td>' + esc(n) + '</td><td><button class="btn" data-vedit="' + esc(n) + '">تعديل</button> <button class="btn d" data-vdel="' + esc(n) + '">حذف</button></td></tr>').join("")
                         : '<tr><td colspan="2">القائمة فاضية — المشاهد هيكتب اسمه بإيده لحد ما تضيف أسماء.</td></tr>');
-  if (!VIEW.libs.length) vmsg("مفيش حساب بدور «مشاهد (مكتبة)». أضف واحد من تبويب المستخدمين الأول.", false);
+  if (!VIEW.libs.length) vmsg("مفيش حساب بدور «حساب المكتبة». أضف واحد من تبويب المستخدمين الأول.", false);
   else if (VIEW.list.length) { try { await writeViewers(VIEW.libs, VIEW.list); } catch (err) {} }
 }
 $("vf").addEventListener("submit", async e => {
@@ -504,7 +504,7 @@ $("vf").addEventListener("submit", async e => {
   const n = $("vn").value.trim().replace(/\s+/g, " "); if (!n) return;
   try {
     VIEW = await readViewers();
-    if (!VIEW.libs.length) return vmsg("مفيش حساب بدور «مشاهد (مكتبة)». أضف واحد من تبويب المستخدمين الأول.", false);
+    if (!VIEW.libs.length) return vmsg("مفيش حساب بدور «حساب المكتبة». أضف واحد من تبويب المستخدمين الأول.", false);
     if (VIEW.list.includes(n)) return vmsg("الاسم ده موجود في القائمة.", false);
     await writeViewers(VIEW.libs, [...VIEW.list, n]);
     $("vn").value = ""; await loadViewers(); vmsg("اتضاف: " + n, true);
