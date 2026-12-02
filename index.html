@@ -2270,6 +2270,7 @@ ov.addEventListener("click", e => { if (e.target === ov && !document.body.classL
   .sdday td,.sdday th{border-top:1px solid #eef0f3;padding:7px 12px;text-align:right;overflow:hidden;text-overflow:ellipsis}
   .sdday th{font-size:14px;font-weight:700;color:#2f3a46;border-top:0;background:#f7f8fa}
   .sdday td.c{direction:ltr;text-align:right;white-space:nowrap;font-family:Consolas,Menlo,monospace;font-size:12.5px}
+  .sdday td.nt{white-space:normal;color:#4a5562;font-size:12.5px;line-height:1.5}
   .sdst{display:inline-block;padding:3px 11px;border-radius:12px;font-size:12px;font-weight:700;white-space:nowrap}
   .sdst.shot{background:#E6F1FB;color:#0C447C}
   .sdst.done{background:#EAF3DE;color:#27500A}
@@ -2283,7 +2284,7 @@ ov.addEventListener("click", e => { if (e.target === ov && !document.body.classL
       <div><label>التيرم</label><select id="sdTerm"><option>التيرم الأول</option><option>التيرم الثاني</option><option>الصيف</option></select></div>
       <div><label>الاستوديو</label><select id="sdStudio"><option value="">الكل</option><option value="1">استوديو 1</option><option value="2">استوديو 2</option><option value="3">استوديو 3</option></select></div>
       <div><label>الحالة</label><select id="sdState"><option value="">الكل</option><option value="shot">تم التصوير</option><option value="done">تم التسليم</option></select></div>
-      <div><label>بحث</label><input id="sdQ" placeholder="كود / مقدم / برنامج"></div>
+      <div><label>بحث</label><input id="sdQ" placeholder="كود / مقدم / منتج / برنامج"></div>
     </div>
     <div class="sdsum" id="sdSum"></div>
     <div id="sdDays"></div>
@@ -2334,14 +2335,14 @@ function render() {
       const done = isDone(s, e);
       if (want === "done" && !done) return false;
       if (want === "shot" && done) return false;
-      return !q || [e.code, e.presenter, e.ptype, e.grade, e.subject].some(x => String(x || "").toLowerCase().includes(q));
+      return !q || [e.code, e.presenter, e.producer, e.notes, e.ptype, e.grade, e.subject].some(x => String(x || "").toLowerCase().includes(q));
     });
     if (!eps.length) return "";
     const all = s.eps || [], nDone = all.filter(e => isDone(s, e)).length;
     return `<div class="sdday s${s.studio}"><h3><span class="sdchip">استوديو ${s.studio}</span>Day${pad(s.day)} <small>${dayName(s.date)} ${dmy(s.date)}</small>
       <small class="sdprog">${nDone === all.length ? all.length + " من " + all.length + " اتسلّمت ✓" : nDone + " من " + all.length + " اتسلّمت"}</small></h3>
-      <table><tr><th style="width:34%">الكود</th><th style="width:36%">البرنامج</th><th style="width:16%">المقدم</th><th>الحالة</th></tr>`
-      + eps.map(e => `<tr><td class="c" title="${esc(e.code)}">${esc(e.code)}</td><td title="${esc([e.ptype, e.grade, e.subject].filter(Boolean).join(" – "))}">${esc(progLine(e))}</td><td>${esc(e.presenter || "")}</td>`
+      <table><tr><th style="width:23%">الكود</th><th style="width:24%">البرنامج</th><th style="width:12%">المقدم</th><th style="width:12%">منتج التصوير</th><th style="width:17%">الملاحظات</th><th>الحالة</th></tr>`
+      + eps.map(e => `<tr><td class="c" title="${esc(e.code)}">${esc(e.code)}</td><td title="${esc([e.ptype, e.grade, e.subject].filter(Boolean).join(" – "))}">${esc(progLine(e))}</td><td>${esc(e.presenter || "")}</td><td>${esc(e.producer || "")}</td><td class="nt" title="${esc(e.notes || "")}">${esc(e.notes || "—")}</td>`
         + `<td>${isDone(s, e) ? '<span class="sdst done">تم التسليم ✓</span>' : '<span class="sdst shot">تم التصوير</span>'}</td></tr>`).join("")
       + `</table></div>`;
   }).join("");
