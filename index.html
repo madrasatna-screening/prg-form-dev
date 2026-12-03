@@ -3,7 +3,30 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- open the connections to Firebase while the page is still loading (faster start on phones) -->
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+<link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+<link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin>
 <title>🧪 تجريبي – PRG Screening Report</title>
+<script>
+/* fast start (the phone app opens on this page): the role this phone had last time decides straight away,
+   so the page is not loaded twice: Producer / Senior roles jump to their own page, a Screener starts from a
+   clean form (what the old reload did). The role is saved below when the account is read, and cleared on sign-out. */
+(() => {
+  if (/[?&]pdfonly=1/.test(location.search)) return;
+  try {
+    const r = localStorage.getItem("prgdev_role") || "";
+    const HOME = { shoot: "shoot.html", sproducer: "dashboard.html", sscreener: "dashboard.html?p=review" };
+    // once per app session only: a page that sends a wrong role back here can never make a loop
+    if (HOME[r] && !sessionStorage.getItem("prgdev_jumped")) { sessionStorage.setItem("prgdev_jumped", "1"); location.replace(HOME[r]); return; }
+    if (r === "library" && !sessionStorage.getItem("prgdev_libclean")) {
+      sessionStorage.setItem("prgdev_libclean", "1");
+      localStorage.removeItem("prgdev_draft_v1"); localStorage.removeItem("prgdev_open");
+    }
+  } catch (e) {}
+})();
+</script>
 <script>
 /* «📄 PDF» in «تسليماتي» loads this page in a hidden frame (?pdfonly=1) to draw one delivery's PDF.
    The frame works on an in-memory copy of the saved data, so it never touches the real draft on screen. */
@@ -2245,10 +2268,11 @@ onAuthStateChanged(auth, u => {
   watchLocks(false);
   rows = []; ov.hidden = true; libMode = false; me = null; document.body.classList.remove("libmode"); setTitleFor(false); document.body.classList.remove("libhome"); bell.hidden = true; panel.hidden = true; document.title = baseTitle;
   btn.hidden = true; setBtn(0);
-  if (!u) { if (stopSub) { stopSub(); stopSub = null; } if (stopNotes) { stopNotes(); stopNotes = null; } bar.hidden = true; return; }
-  if (u.email === ADMIN) return;                  // the admin has his own dashboard
+  if (!u) { if (stopSub) { stopSub(); stopSub = null; } if (stopNotes) { stopNotes(); stopNotes = null; } bar.hidden = true; try { localStorage.removeItem("prgdev_role"); } catch (e) {} return; }
+  if (u.email === ADMIN) { try { localStorage.removeItem("prgdev_role"); } catch (e) {} return; }   // the admin has his own dashboard
   stopRole = onSnapshot(doc(db, "allowed", u.uid), s => {
     const a = s.data() || {};
+    try { localStorage.setItem("prgdev_role", a.role || "producer"); } catch (e) {}   // for the fast start at the top of the page
     if (a.role === "shoot") { location.replace("shoot.html"); return; }   // shooting producers have their own page
     // the senior roles work from the top bar's pages, not from the form
     if (a.role === "sproducer") { location.replace("dashboard.html"); return; }
