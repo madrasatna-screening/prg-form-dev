@@ -2201,6 +2201,9 @@ onAuthStateChanged(auth, u => {
   stopRole = onSnapshot(doc(db, "allowed", u.uid), s => {
     const a = s.data() || {};
     if (a.role === "shoot") { location.replace("shoot.html"); return; }   // shooting producers have their own page
+    // the senior roles work from the top bar's pages, not from the form
+    if (a.role === "sproducer") { location.replace("dashboard.html"); return; }
+    if (a.role === "sscreener") { location.replace("dashboard.html?p=review"); return; }
     const lib = a.role === "library" && a.mustChange !== true;
     const name = (a.displayName || u.email.split("@")[0]).trim();
     viewerList = Array.isArray(a.viewers) ? a.viewers : [];
