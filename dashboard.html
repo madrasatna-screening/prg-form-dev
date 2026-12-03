@@ -50,6 +50,13 @@
   .rcard{background:#fff;border-radius:10px;box-shadow:0 1px 6px rgba(0,0,0,.08);padding:12px 14px}
   .rcard b{display:block;margin-bottom:8px}
   .rcard table{min-width:0}
+  .sx{display:flex;gap:4px;flex-wrap:wrap}
+  .sx button{border:1px solid #cfd3d8;background:#fff;border-radius:6px;padding:4px 8px;font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
+  .sx button:hover{background:#eef2f7}
+  .sxdlg{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9900;display:flex;align-items:center;justify-content:center}
+  .sxdlg>div{background:#fff;border-radius:10px;width:min(720px,94vw);max-height:86vh;overflow:auto;padding:16px;direction:rtl}
+  .sxdlg textarea{width:100%;font:inherit;font-size:14px;padding:6px;border:1px solid #9aa4b0;border-radius:6px;box-sizing:border-box}
+  .sxn{border-top:1px solid #e3e6ea;padding:10px 0}
   #tabReport table.wide{min-width:1000px}
 </style>
 </head>
@@ -107,6 +114,7 @@
         <button class="btn p" id="rcsv" type="button">⬇️ تنزيل Excel</button>
         <span class="msg" id="rm"></span>
       </div>
+      <div class="rcard" id="lockCard" hidden><b>🔒 الحلقات المفتوحة للمشاهدة دلوقتي</b><div class="scroll"><table id="lockT"></table></div></div>
       <div class="rcard"><b>عدد المراجعات لكل مشاهد</b><div class="scroll"><table id="rs"></table></div></div>
       <section class="card"><div class="scroll"><table id="rtb" class="wide"></table></div></section>
     </div>
@@ -295,8 +303,8 @@ $("out").onclick = () => signOut(auth);
 const HOME = { sproducer: "dashboard.html", sscreener: "dashboard.html?p=review" };
 async function roleOfUser(u) {
   if (!u) return "";
-  if (u.email === ADMIN) return "admin";
-  try { const a = await getDoc(doc(db, "allowed", u.uid)); return (a.exists() && a.data().role) || "producer"; } catch (e) { return ""; }
+  if (u.email === ADMIN) { window.PRG_NAME = "الأدمن"; return "admin"; }
+  try { const a = await getDoc(doc(db, "allowed", u.uid)); const x = a.exists() ? a.data() : {}; window.PRG_NAME = (x.displayName || u.email.split("@")[0]).trim(); return x.role || "producer"; } catch (e) { return ""; }
 }
 const REVIEW_PAGE = (q => q.get("p") === "review" || q.get("tab") === "report")(new URLSearchParams(location.search));
 onAuthStateChanged(auth, async u => {
@@ -322,8 +330,10 @@ onAuthStateChanged(auth, async u => {
 /* ---------- «تقرير المشاهدة»: who watched what (moved here from the admin page) ---------- */
 import { getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getFirestore, collection, getDocs, doc, updateDoc, deleteDoc, onSnapshot, arrayUnion, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 const app = getApp(), db = getFirestore(app), auth = getAuth(app);
+// the Senior Screener (and the admin) fix reviews from here; the Senior Producer only looks
+const canFix = () => window.PRG_ROLE === "admin" || window.PRG_ROLE === "sscreener";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = d => d ? d.toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "";
@@ -340,7 +350,7 @@ document.querySelectorAll("[data-ptab]").forEach(b => b.onclick = () => {
   if (rep && !RC && window.PRG_ROLE) loadReport();
 });
 
-let RC = null, loading = false;
+let RC = null, loading = false, SUBS = {};
 async function viewerNames() {   // the library accounts' names (each screener has his own account) and older shared lists
   const snap = await getDocs(collection(db, "allowed")), set = new Set();
   snap.docs.forEach(d => { const x = d.data(); if (x.role === "library") { if (x.displayName) set.add(x.displayName.trim()); (x.viewers || []).forEach(n => set.add(n)); } });
@@ -351,13 +361,15 @@ async function loadReport() {
   $("rm").textContent = "جاري تحميل المراجعات…";
   try {
     const subs = (await getDocs(collection(db, "submissions"))).docs.map(d => ({ id: d.id, ...d.data() })).filter(r => (r.round || 0) > 0), out = [];
+    SUBS = {}; subs.forEach(s => SUBS[s.id] = s);
     for (let i = 0; i < subs.length; i += 10) {
       await Promise.all(subs.slice(i, i + 10).map(async s => {
         try {
-          const ns = (await getDocs(collection(db, "submissions", s.id, "notes"))).docs.map(d => d.data());
+          const ns = (await getDocs(collection(db, "submissions", s.id, "notes"))).docs.map(d => ({ id: d.id, ...d.data() }));
           ns.filter(n => n.kind === "round").forEach(n => out.push({
             at: n.ts?.toDate?.() || null, viewer: n.byName || "", round: n.round, result: n.result,
             notes: ns.filter(x => x.kind === "note" && x.round === n.round).length,
+            sid: s.id, rid: n.id, list: ns.filter(x => x.kind === "note" && x.round === n.round).sort((a, b) => (a.ts?.toMillis?.() || 0) - (b.ts?.toMillis?.() || 0)),
             code: s.code, producer: s.producer, grade: s.grade, subject: s.subject, episode: s.episode }));
         } catch (err) {}
       }));
@@ -386,11 +398,105 @@ function renderReport() {
   rows.forEach(x => { const k = x.viewer || "—"; (by[k] = by[k] || { n: 0, eps: new Set() }).n++; by[k].eps.add(x.code); });
   $("rs").innerHTML = "<tr><th>المشاهد</th><th>عدد المراجعات</th><th>عدد الحلقات المختلفة</th></tr>"
     + Object.keys(by).sort((a, b) => by[b].n - by[a].n).map(k => "<tr><td>" + esc(k) + "</td><td>" + by[k].n + "</td><td>" + by[k].eps.size + "</td></tr>").join("");
-  $("rtb").innerHTML = "<tr><th>التاريخ</th><th>المشاهد</th><th>المشاهدة</th><th>النتيجة</th><th>الكود</th><th>المنتج</th><th>الصف</th><th>المادة</th><th>الحلقة</th><th>عدد الملاحظات</th></tr>"
-    + rows.map(x => '<tr><td dir="ltr">' + esc(fmt(x.at)) + "</td><td>" + esc(x.viewer) + "</td><td>" + esc(ORD[x.round - 1] || x.round) + "</td><td>" + RES(x.result) + '</td><td class="code">' + esc(x.code) + "</td><td>" + esc(x.producer) + "</td><td>" + esc(x.grade) + "</td><td>" + esc(x.subject) + "</td><td>" + esc(x.episode) + "</td><td>" + x.notes + "</td></tr>").join("");
+  const fix = canFix();
+  $("rtb").innerHTML = "<tr><th>التاريخ</th><th>المشاهد</th><th>المشاهدة</th><th>النتيجة</th><th>الكود</th><th>المنتج</th><th>الصف</th><th>المادة</th><th>الحلقة</th><th>عدد الملاحظات</th>" + (fix ? "<th>تصليح</th>" : "") + "</tr>"
+    + rows.map((x, i) => '<tr><td dir="ltr">' + esc(fmt(x.at)) + "</td><td>" + esc(x.viewer) + "</td><td>" + esc(ORD[x.round - 1] || x.round) + "</td><td>" + RES(x.result) + '</td><td class="code">' + esc(x.code) + "</td><td>" + esc(x.producer) + "</td><td>" + esc(x.grade) + "</td><td>" + esc(x.subject) + "</td><td>" + esc(x.episode) + "</td><td>" + x.notes + "</td>"
+      + (fix ? '<td><div class="sx">' + fixButtons(x) + "</div></td>" : "") + "</tr>").join("");
   $("rm").textContent = rows.length + " مراجعة";
 }
 ["rv", "rf", "rto", "rr", "rq"].forEach(id => $(id).addEventListener("input", renderReport));
+
+/* ---------- Senior Screener tools: fix a result, fix / delete a note, send an episode back for review, unlock ---------- */
+const isLast = x => { const s = SUBS[x.sid]; return !!s && (s.round || 0) === x.round; };
+function fixButtons(x) {
+  const s = SUBS[x.sid] || {}, k = ' data-sid="' + esc(x.sid) + '" data-rid="' + esc(x.rid) + '"';
+  return '<button data-fx="flip"' + k + ' title="يقلب نتيجة المشاهدة دي">🔁 النتيجة</button>'
+    + (x.notes ? '<button data-fx="notes"' + k + '>📝 الملاحظات</button>' : "")
+    + (isLast(x) && s.status === "approved" ? '<button data-fx="back"' + k + ' title="ترجع لقايمة الحلقات المستنية مشاهدة">↩️ ترجيع للمراجعة</button>' : "");
+}
+// every fix goes into the episode's own record («السجل»), with the name and time
+const audit = what => arrayUnion({ by: window.PRG_NAME || "", uid: auth.currentUser.uid, at: Date.now(), what });
+async function doFix(btn) {
+  const x = (RC || []).find(r => r.sid === btn.dataset.sid && r.rid === btn.dataset.rid); if (!x) return;
+  const s = SUBS[x.sid] || {}, tag = x.code + " — المشاهدة " + (ORD[x.round - 1] || x.round);
+  if (btn.dataset.fx === "flip") {
+    const to = x.result === "approved" ? "changes" : "approved";
+    const last = isLast(x), st = to === "approved" ? "approved" : "changes";
+    if (!confirm("تغيّر نتيجة " + tag + "\nمن «" + RES(x.result) + "» لـ «" + RES(to) + "»؟" + (last ? "\n\nدي آخر مشاهدة للحلقة، فحالتها هتبقى «" + RES(to) + "»." : ""))) return;
+    const b = writeBatch(db);
+    b.update(doc(db, "submissions", x.sid, "notes", x.rid), { result: to, supEditedBy: window.PRG_NAME || "", supEditedAt: serverTimestamp() });
+    b.update(doc(db, "submissions", x.sid), last ? { status: st, audit: audit("🔁 غيّر نتيجة المشاهدة " + (ORD[x.round - 1] || x.round) + " لـ «" + RES(to) + "»") }
+                                                : { audit: audit("🔁 غيّر نتيجة المشاهدة " + (ORD[x.round - 1] || x.round) + " لـ «" + RES(to) + "»") });
+    await b.commit();
+    x.result = to; if (last) s.status = st;
+  } else if (btn.dataset.fx === "back") {
+    if (!confirm("ترجّع " + x.code + " للمراجعة؟\nهتختفي من «صالحة للإذاعة» وترجع لقايمة الحلقات المستنية مشاهدة.")) return;
+    await updateDoc(doc(db, "submissions", x.sid), { status: "fixed", audit: audit("↩️ رجّع الحلقة للمراجعة") });
+    s.status = "fixed";
+  } else if (btn.dataset.fx === "notes") { notesBox(x); return; }
+  renderReport();
+}
+function notesBox(x) {
+  const box = document.createElement("div"); box.className = "sxdlg";
+  const draw = () => {
+    box.innerHTML = '<div><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><b dir="ltr">' + esc(x.code) + "</b><span>ملاحظات المشاهدة " + esc(ORD[x.round - 1] || x.round) + " — " + esc(x.viewer) + '</span><button class="btn" data-x="1">إغلاق</button></div>'
+      + (x.list.length ? x.list.map((n, i) => '<div class="sxn"><div style="font-size:13px;color:#4a5562;margin-bottom:4px">' + (n.tc ? '<span dir="ltr">' + esc(n.tc) + "</span>" : "<i>عامة</i>") + (n.cats && n.cats.length ? " · " + esc(n.cats.join("، ")) : "") + "</div>"
+          + '<textarea rows="2" data-i="' + i + '">' + esc(n.text) + '</textarea><div class="sx" style="margin-top:6px"><button data-save="' + i + '">💾 حفظ التعديل</button><button data-del="' + i + '" style="color:#a33">🗑️ حذف الملاحظة</button></div></div>').join("")
+        : '<p class="msg">مفيش ملاحظات.</p>') + '<div class="msg" id="sxm"></div></div>';
+  };
+  draw();
+  box.onclick = async e => {
+    if (e.target === box || e.target.dataset.x) { box.remove(); return; }
+    const t = e.target, m = box.querySelector("#sxm");
+    const i = t.dataset.save ?? t.dataset.del; if (i == null) return;
+    const n = x.list[+i], ref = doc(db, "submissions", x.sid, "notes", n.id), sref = doc(db, "submissions", x.sid);
+    try {
+      if (t.dataset.save != null) {
+        const v = box.querySelector('textarea[data-i="' + i + '"]').value.trim();
+        if (!v) { m.textContent = "الملاحظة فاضية. لو عايز تشيلها دوس «حذف الملاحظة»."; return; }
+        if (v === n.text) { m.textContent = "مفيش تغيير."; return; }
+        const b = writeBatch(db);
+        b.update(ref, { text: v, supEditedBy: window.PRG_NAME || "", supEditedAt: serverTimestamp() });
+        b.update(sref, { audit: audit("📝 عدّل ملاحظة في المشاهدة " + (ORD[x.round - 1] || x.round) + ": «" + n.text.slice(0, 60) + "» ← «" + v.slice(0, 60) + "»") });
+        await b.commit(); n.text = v; m.textContent = "✓ اتحفظ";
+      } else {
+        if (!confirm("تحذف الملاحظة دي؟\n«" + n.text + "»")) return;
+        const b = writeBatch(db);
+        b.delete(ref);
+        b.update(sref, { audit: audit("🗑️ حذف ملاحظة من المشاهدة " + (ORD[x.round - 1] || x.round) + ": «" + n.text.slice(0, 80) + "»") });
+        await b.commit(); x.list.splice(+i, 1); x.notes = x.list.length; draw(); renderReport();
+      }
+    } catch (err) { m.textContent = "معرفتش أحفظ: " + (err.code || err.message); }
+  };
+  document.body.appendChild(box);
+}
+$("rtb").addEventListener("click", async e => {
+  const b = e.target.closest("[data-fx]"); if (!b || !canFix()) return;
+  b.disabled = true;
+  try { await doFix(b); } catch (err) { alert("معرفتش أعمل التصليح: " + (err.code || err.message)); }
+  b.disabled = false;
+});
+// open viewing locks (one per open tab); a stuck one (the screener closed the page badly) is removed from here
+let stopLocks = null;
+function watchLocks(on) {
+  if (stopLocks) { stopLocks(); stopLocks = null; }
+  $("lockCard").hidden = !on;
+  if (!on) return;
+  stopLocks = onSnapshot(collection(db, "locks"), snap => {
+    const ls = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.at?.toMillis?.() || 0) - (b.at?.toMillis?.() || 0));
+    $("lockT").innerHTML = ls.length ? "<tr><th>الحلقة</th><th>فاتحها</th><th>من</th><th></th></tr>" + ls.map(l => {
+      const c = (SUBS[l.sub] && SUBS[l.sub].code) || l.code || l.sub, t = l.at?.toDate?.();
+      return '<tr><td class="code">' + esc(c) + "</td><td>" + esc(l.name || "") + '</td><td dir="ltr">' + esc(fmt(t)) + '</td><td><div class="sx"><button data-unlock="' + esc(l.id) + '" data-c="' + esc(c) + '" data-n="' + esc(l.name || "") + '">🔓 فك القفل</button></div></td></tr>';
+    }).join("") : '<tr><td style="color:#4a5562">مفيش حلقات مفتوحة دلوقتي.</td></tr>';
+  }, () => { $("lockT").innerHTML = '<tr><td style="color:#a33">مقدرتش أقرا الأقفال.</td></tr>'; });
+}
+$("lockT").addEventListener("click", async e => {
+  const b = e.target.closest("[data-unlock]"); if (!b) return;
+  if (!confirm("تفك قفل " + b.dataset.c + " اللي فاتحها " + b.dataset.n + "؟\nاعملها بس لو متأكد إنه مش بيشاهدها دلوقتي.")) return;
+  b.disabled = true;
+  try { await deleteDoc(doc(db, "locks", b.dataset.unlock)); } catch (err) { b.disabled = false; alert("معرفتش أفك القفل: " + (err.code || err.message)); }
+});
+window.addEventListener("prg-role", () => watchLocks(canFix()));
 $("rall").onclick = () => { $("rf").value = ""; $("rto").value = ""; renderReport(); };
 $("rreload").onclick = () => { RC = null; loadReport(); };
 $("rcsv").onclick = () => {
@@ -402,7 +508,7 @@ $("rcsv").onclick = () => {
   a.download = "reviews_" + ($("rv").value || "all") + ".csv";
   document.body.appendChild(a); a.click(); a.remove();
 };
-onAuthStateChanged(auth, u => { if (!u) RC = null; });
+onAuthStateChanged(auth, u => { if (!u) { RC = null; watchLocks(false); } });
 window.addEventListener("prg-role", () => { if (window.PRG_ROLE && !$("tabReport").hidden && !RC) loadReport(); });
 // opened as dashboard.html?tab=report (e.g. from an old link): start on the report
 // two pages share this file: dashboard.html = حالة الحلقات (متابعة الحلقات), dashboard.html?p=review = تقرير المشاهدة (الرقابة).
