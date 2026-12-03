@@ -276,6 +276,9 @@ async function showLog(id) {
     ev.push({ t: n.t, html: `👁️ <b>المشاهدة ${ORD[n.round - 1] || n.round}</b> — ${esc(n.byName)} — ` + (n.result === "approved" ? "✅ صالحة للإذاعة" : "❌ فيها ملاحظات")
       + (notes.length ? "<ul>" + notes.map(x => `<li>${x.tc ? '<span dir="ltr">' + esc(x.tc) + "</span> — " : "<i>عامة</i> — "}${esc(x.text)}${x.cats && x.cats.length ? " [" + esc(x.cats.join("، ")) + "]" : ""}${x.done ? " ✔ تم" : ""}</li>`).join("") + "</ul>" : "") });
   });
+  // fixes by the Senior Screener / the admin from «الرقابة», and the last data edit by the Senior Producer
+  (r.audit || []).forEach(x => ev.push({ t: x.at, html: `🛠️ ${esc(x.what)} — <b>${esc(x.by)}</b>` }));
+  if (r.editedBy && r.editedAt) ev.push({ t: r.editedAt.toMillis ? r.editedAt.toMillis() : 0, html: `✏️ <b>${esc(r.editedBy)}</b> عدّل بيانات التسليم (آخر تعديل)` });
   ev.sort((p, q) => p.t - q.t);
   const box = document.createElement("div");
   box.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99;display:flex;align-items:center;justify-content:center";
