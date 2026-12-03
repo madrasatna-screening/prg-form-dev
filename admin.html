@@ -29,8 +29,8 @@
   #login input{width:100%;margin-bottom:10px}
   .sum a{color:#1f5fbf;cursor:pointer;text-decoration:underline}
   [hidden]{display:none!important}
-/* «التسليمات» for the Senior Producer: view only for now (no edit / delete buttons) */
-body.ro-subs [data-edit],body.ro-subs [data-del]{display:none!important}
+/* «التسليمات» for the Senior Producer: he edits the delivery data, but never deletes */
+body.ro-subs [data-del]{display:none!important}
 </style>
 </head>
 <body>
@@ -161,10 +161,11 @@ $("out").onclick = () => signOut(auth);
 
 // a senior account that opens a page it doesn't have goes to its own first page
 const HOME = { sproducer: "dashboard.html", sscreener: "dashboard.html?p=review" };
+let myName = "الأدمن";
 async function roleOfUser(u) {
   if (!u) return "";
-  if (u.email === ADMIN) return "admin";
-  try { const a = await getDoc(doc(db, "allowed", u.uid)); return (a.exists() && a.data().role) || "producer"; } catch (e) { return ""; }
+  if (u.email === ADMIN) { myName = "الأدمن"; return "admin"; }
+  try { const a = await getDoc(doc(db, "allowed", u.uid)); const x = a.exists() ? a.data() : {}; myName = (x.displayName || u.email.split("@")[0]).trim(); return x.role || "producer"; } catch (e) { return ""; }
 }
 onAuthStateChanged(auth, async u => {
   const role = await roleOfUser(u);
@@ -340,7 +341,8 @@ function editSub(id) {
     if (!x.target.dataset.save) return;
     const v = k => box.querySelector("#ed_" + k).value.trim(), msg = box.querySelector("#ed_msg");
     const nv = { channel: v("channel"), term: v("term"), producer: v("producer"), presenter: v("presenter"), receivingDate: v("recv"), broadcastDate: v("bc") };
-    const upd = Object.assign({}, nv, { editedByAdmin: serverTimestamp() });
+    // who edited: the admin keeps its old mark; the Senior Producer's edits carry his name
+    const upd = Object.assign({}, nv, auth.currentUser.email === ADMIN ? { editedByAdmin: serverTimestamp() } : { editedBy: myName, editedAt: serverTimestamp() });
     if (r.form) { upd["form.channel"] = nv.channel; upd["form.term"] = nv.term; upd["form.producer"] = nv.producer; upd["form.presenter"] = nv.presenter; upd["form.recvDate"] = nv.receivingDate; upd["form.bcDate"] = nv.broadcastDate; }
     x.target.disabled = true; msg.className = "msg"; msg.textContent = "جاري الحفظ…";
     try { await updateDoc(doc(db, "submissions", id), upd); box.remove(); await loadSubs(); }
