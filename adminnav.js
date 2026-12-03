@@ -1,9 +1,11 @@
-/* One navigation bar for the admin, the same on every page:
+/* One navigation bar, the same on every page:
    متابعة الحلقات · التصوير · المونتاج (التسليمات · الاستمارة) · الرقابة · الإعدادات
-   It shows only while the admin is signed in; everyone else never sees it. */
+   It shows for the admin (everything) and for the senior roles (only their departments);
+   everyone else never sees it. */
 import "./datefmt.js";   // every date box shows day/month/year
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, doc, getDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const ADMIN = "admin@prg.local";
 const app = getApps().length ? getApp() : initializeApp({
@@ -18,14 +20,17 @@ const app = getApps().length ? getApp() : initializeApp({
 /* full addresses: the shooting log is already on the live site, the other admin pages are still on the test site,
    so the same bar works on both and always leads back */
 const SITE = "https://madrasatna-screening.github.io/";
-// the bar is grouped by department; a department with more than one page gets a second row of tabs under the bar
+// the bar is grouped by department; a department with more than one page gets a second row of tabs under the bar.
+// each page lists who sees it: A = admin, SP = Senior Producer, SS = Senior Screener
+const A = "admin", SP = "sproducer", SS = "sscreener";
 const GROUPS = [
-  ["📊 متابعة الحلقات", [[SITE + "prg-form-dev/dashboard.html", "حالة الحلقات"]]],
-  ["🎬 التصوير", [[SITE + "prg-form/shoot.html", "سجل التصوير"]]],
-  ["🎞️ المونتاج", [[SITE + "prg-form-dev/admin.html", "📋 التسليمات"], [SITE + "prg-form-dev/index.html", "📝 الاستمارة"]]],
-  ["👁️ الرقابة", [[SITE + "prg-form-dev/dashboard.html?p=review", "تقرير المشاهدة"]]],
-  ["⚙️ الإعدادات", [[SITE + "prg-form-dev/admin.html?p=manage", "المستخدمين والقوائم"]]]
+  ["📊 متابعة الحلقات", [[SITE + "prg-form-dev/dashboard.html", "حالة الحلقات", [A, SP]]]],
+  ["🎬 التصوير", [[SITE + "prg-form/shoot.html", "سجل التصوير", [A, SP]]]],
+  ["🎞️ المونتاج", [[SITE + "prg-form-dev/admin.html", "📋 التسليمات", [A, SP]], [SITE + "prg-form-dev/index.html", "📝 الاستمارة", [A]]]],
+  ["👁️ الرقابة", [[SITE + "prg-form-dev/dashboard.html?p=review", "تقرير المشاهدة", [A, SP, SS]]]],
+  ["⚙️ الإعدادات", [[SITE + "prg-form-dev/admin.html?p=manage", "المستخدمين والقوائم", [A]]]]
 ];
+const NAV_ROLES = [A, SP, SS];
 const norm = p => p.replace(/\/$/, "/index.html").toLowerCase();
 // a page is its path plus "?p=…" (admin.html and admin.html?p=manage are two pages)
 const pageKey = u => { const x = new URL(u, location.href), p = x.searchParams.get("p"); return norm(x.pathname) + (p ? "?p=" + p : ""); };
@@ -66,31 +71,37 @@ css.textContent =
   ".anpw .m.ok{color:#116611}" +
   /* while the admin is signed in, the bar is the only place for the user name and logout:
      hide each page's own copies so they don't repeat */
-  "body.is-admin #out,body.is-admin #pwBtn,body.is-admin #who," +
-  "body.is-admin .toolbar a[href='admin.html'],body.is-admin .toolbar>span:has(>button[dir=ltr]){display:none!important}" +
+  "body.has-nav #out,body.has-nav #pwBtn,body.has-nav #who," +
+  "body.has-nav .toolbar a[href='admin.html'],body.has-nav .toolbar>span:has(>button[dir=ltr]){display:none!important}" +
   /* the bar already says which page is open: drop the big page titles (and the admin page's empty title strip) */
-  "body.is-admin #app>header,body.is-admin #app>.toolbar>h1{display:none!important}" +
+  "body.has-nav #app>header,body.has-nav #app>.toolbar>h1{display:none!important}" +
   "@media print{.anav,.asub{display:none!important}}";
 document.head.appendChild(css);
 
 const nav = document.createElement("nav");
 nav.className = "anav"; nav.hidden = true; nav.setAttribute("aria-label", "صفحات الأدمن");
-const cur = GROUPS.find(([, tabs]) => tabs.some(([f]) => pageKey(f) === here));
-nav.innerHTML = GROUPS.map(g => `<a href="${g[1][0][0]}"${g === cur ? ' class="on" aria-current="page"' : ""}>${g[0]}</a>`).join("") +
-  '<span class="me"><button type="button" id="anavMe" dir="ltr">👤 admin ▾</button>' +
+nav.innerHTML = '<span id="anavLinks" style="display:contents;margin:0"></span>' +
+  '<span class="me"><button type="button" id="anavMe" dir="ltr">👤 ▾</button>' +
   '<span class="menu" id="anavMenu" hidden><button type="button" id="anavPw">🔑 تغيير الباسورد</button>' +
   '<button type="button" id="anavOut">تسجيل خروج</button></span></span>';
 // right under the orange "test version" strip when there is one, otherwise at the very top
 const strip = [...document.body.children].find(el => /b45309/i.test(el.getAttribute("style") || "") || el.classList.contains("devbar"));
 if (strip) strip.after(nav); else document.body.prepend(nav);
-// second row: the pages inside the open department (only when it has more than one)
+// second row: the pages inside the open department (only when this user sees more than one of them)
 const sub = document.createElement("nav");
 sub.className = "asub"; sub.hidden = true; sub.setAttribute("aria-label", "صفحات القسم");
-const subOn = !!(cur && cur[1].length > 1);
-if (subOn) sub.innerHTML = cur[1].map(([f, t]) => `<a href="${f}"${pageKey(f) === here ? ' class="on" aria-current="page"' : ""}>${t}</a>`).join("");
 nav.after(sub);
+let subOn = false;
+// draw the bar for one role: only the departments and pages that role may open
+function drawFor(role) {
+  const groups = GROUPS.map(([t, tabs]) => [t, tabs.filter(x => x[2].includes(role))]).filter(g => g[1].length);
+  const cur = groups.find(([, tabs]) => tabs.some(([f]) => pageKey(f) === here));
+  nav.querySelector("#anavLinks").innerHTML = groups.map(g => `<a href="${g[1][0][0]}"${g === cur ? ' class="on" aria-current="page"' : ""}>${g[0]}</a>`).join("");
+  subOn = !!(cur && cur[1].length > 1);
+  sub.innerHTML = subOn ? cur[1].map(([f, t]) => `<a href="${f}"${pageKey(f) === here ? ' class="on" aria-current="page"' : ""}>${t}</a>`).join("") : "";
+}
 
-const auth = getAuth(app);
+const auth = getAuth(app), db = getFirestore(app);
 // use the page's own logout when it has one (the shooting log warns about unsaved changes first)
 const menu = nav.querySelector("#anavMenu");
 nav.querySelector("#anavMe").onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; };
@@ -121,6 +132,7 @@ pf.addEventListener("submit", async e => {
   try {
     await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, o));
     await updatePassword(u, n);
+    if (mustChange) { await updateDoc(doc(db, "allowed", u.uid), { mustChange: false, pwChangedAt: serverTimestamp() }).catch(() => {}); mustChange = false; pw.querySelector(".sec").hidden = false; }
     pm.className = "m ok"; pm.textContent = "اتغيّر الباسورد ✔";
     setTimeout(() => { pw.hidden = true; }, 1200);
   } catch (err) {
@@ -130,10 +142,21 @@ pf.addEventListener("submit", async e => {
   }
 });
 
-onAuthStateChanged(auth, u => {
-  const isAdmin = !!(u && u.email === ADMIN);
-  nav.hidden = !isAdmin;
-  sub.hidden = !(isAdmin && subOn);
-  if (!isAdmin) { menu.hidden = true; pw.hidden = true; }
-  document.body.classList.toggle("is-admin", isAdmin);
+let mustChange = false;
+onAuthStateChanged(auth, async u => {
+  let role = "", a = {};
+  if (u && u.email === ADMIN) role = A;
+  else if (u) { try { const s = await getDoc(doc(db, "allowed", u.uid)); a = s.exists() ? s.data() : {}; role = a.role || ""; } catch (e) { role = ""; } }
+  if (auth.currentUser !== u) return;            // signed out / switched while we were reading the role
+  const on = NAV_ROLES.includes(role);
+  if (on) drawFor(role);
+  nav.hidden = !on;
+  sub.hidden = !(on && subOn);
+  if (!on) { menu.hidden = true; pw.hidden = true; }
+  nav.querySelector("#anavMe").textContent = "👤 " + (u ? u.email.split("@")[0] : "") + " ▾";
+  document.body.classList.toggle("has-nav", on);
+  document.body.classList.toggle("is-admin", role === A);
+  // a new senior account must change its temporary password first (the shooting log asks by itself)
+  mustChange = on && role !== A && a.mustChange === true && location.pathname.includes("prg-form-dev");
+  if (mustChange) { pf.reset(); pm.className = "m"; pm.textContent = "أول دخول: غيّر الباسورد المؤقت"; pw.querySelector(".sec").hidden = true; pw.hidden = false; }
 });
