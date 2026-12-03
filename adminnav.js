@@ -1,5 +1,5 @@
 /* One navigation bar for the admin, the same on every page:
-   التسليمات · متابعة الحلقات · سجل التصوير · الاستمارة · الإدارة
+   المونتاج (الاستمارة · التسليمات) · التصوير · الرقابة · متابعة الحلقات · الإدارة
    It shows only while the admin is signed in; everyone else never sees it. */
 import "./datefmt.js";   // every date box shows day/month/year
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
@@ -18,12 +18,13 @@ const app = getApps().length ? getApp() : initializeApp({
 /* full addresses: the shooting log is already on the live site, the other admin pages are still on the test site,
    so the same bar works on both and always leads back */
 const SITE = "https://madrasatna-screening.github.io/";
-const PAGES = [
-  [SITE + "prg-form-dev/admin.html", "📋 التسليمات"],
-  [SITE + "prg-form-dev/dashboard.html", "📊 متابعة الحلقات"],
-  [SITE + "prg-form/shoot.html", "🎬 سجل التصوير"],
-  [SITE + "prg-form-dev/index.html", "📝 الاستمارة"],
-  [SITE + "prg-form-dev/admin.html?p=manage", "⚙️ الإدارة"]
+// the bar is grouped by department; a department with more than one page gets a second row of tabs under the bar
+const GROUPS = [
+  ["🎞️ المونتاج", [[SITE + "prg-form-dev/index.html", "📝 الاستمارة"], [SITE + "prg-form-dev/admin.html", "📋 التسليمات"]]],
+  ["🎬 التصوير", [[SITE + "prg-form/shoot.html", "سجل التصوير"]]],
+  ["👁️ الرقابة", [[SITE + "prg-form-dev/dashboard.html?p=review", "تقرير المشاهدة"]]],
+  ["📊 متابعة الحلقات", [[SITE + "prg-form-dev/dashboard.html", "حالة الحلقات"]]],
+  ["⚙️ الإدارة", [[SITE + "prg-form-dev/admin.html?p=manage", "المستخدمين والقوائم"]]]
 ];
 const norm = p => p.replace(/\/$/, "/index.html").toLowerCase();
 // a page is its path plus "?p=…" (admin.html and admin.html?p=manage are two pages)
@@ -40,6 +41,11 @@ css.textContent =
   ".anav a:hover{background:#243140}" +
   ".anav a.on{background:#1f5fbf;color:#fff;font-weight:600}" +
   ".anav[hidden]{display:none!important}" +
+  ".asub{display:flex;gap:6px;padding:6px 16px;background:#e8edf3;border-bottom:1px solid #cfd8e3;direction:rtl;font-family:'Segoe UI',Tahoma,Arial,sans-serif}" +
+  ".asub a{color:#1d2733;text-decoration:none;font-size:13.5px;padding:6px 14px;border-radius:6px;font-weight:600}" +
+  ".asub a:hover{background:#d5dee9}" +
+  ".asub a.on{background:#fff;color:#1f5fbf;box-shadow:0 1px 3px rgba(0,0,0,.12)}" +
+  ".asub[hidden]{display:none!important}" +
   ".anav .me{margin-right:auto;position:relative}" +
   ".anav button{background:#3a4756;color:#fff;border:0;border-radius:6px;padding:7px 12px;font-size:13px;min-height:34px;cursor:pointer;font-family:inherit}" +
   ".anav button:hover{background:#4b5a6b}" +
@@ -64,19 +70,25 @@ css.textContent =
   "body.is-admin .toolbar a[href='admin.html'],body.is-admin .toolbar>span:has(>button[dir=ltr]){display:none!important}" +
   /* the bar already says which page is open: drop the big page titles (and the admin page's empty title strip) */
   "body.is-admin #app>header,body.is-admin #app>.toolbar>h1{display:none!important}" +
-  "@media print{.anav{display:none!important}}";
+  "@media print{.anav,.asub{display:none!important}}";
 document.head.appendChild(css);
 
 const nav = document.createElement("nav");
 nav.className = "anav"; nav.hidden = true; nav.setAttribute("aria-label", "صفحات الأدمن");
-nav.innerHTML = PAGES.map(([f, t]) =>
-  `<a href="${f}"${pageKey(f) === here ? ' class="on" aria-current="page"' : ""}>${t}</a>`).join("") +
+const cur = GROUPS.find(([, tabs]) => tabs.some(([f]) => pageKey(f) === here));
+nav.innerHTML = GROUPS.map(g => `<a href="${g[1][0][0]}"${g === cur ? ' class="on" aria-current="page"' : ""}>${g[0]}</a>`).join("") +
   '<span class="me"><button type="button" id="anavMe" dir="ltr">👤 admin ▾</button>' +
   '<span class="menu" id="anavMenu" hidden><button type="button" id="anavPw">🔑 تغيير الباسورد</button>' +
   '<button type="button" id="anavOut">تسجيل خروج</button></span></span>';
 // right under the orange "test version" strip when there is one, otherwise at the very top
 const strip = [...document.body.children].find(el => /b45309/i.test(el.getAttribute("style") || "") || el.classList.contains("devbar"));
 if (strip) strip.after(nav); else document.body.prepend(nav);
+// second row: the pages inside the open department (only when it has more than one)
+const sub = document.createElement("nav");
+sub.className = "asub"; sub.hidden = true; sub.setAttribute("aria-label", "صفحات القسم");
+const subOn = !!(cur && cur[1].length > 1);
+if (subOn) sub.innerHTML = cur[1].map(([f, t]) => `<a href="${f}"${pageKey(f) === here ? ' class="on" aria-current="page"' : ""}>${t}</a>`).join("");
+nav.after(sub);
 
 const auth = getAuth(app);
 // use the page's own logout when it has one (the shooting log warns about unsaved changes first)
@@ -121,6 +133,7 @@ pf.addEventListener("submit", async e => {
 onAuthStateChanged(auth, u => {
   const isAdmin = !!(u && u.email === ADMIN);
   nav.hidden = !isAdmin;
+  sub.hidden = !(isAdmin && subOn);
   if (!isAdmin) { menu.hidden = true; pw.hidden = true; }
   document.body.classList.toggle("is-admin", isAdmin);
 });
