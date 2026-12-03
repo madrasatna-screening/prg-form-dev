@@ -43,6 +43,7 @@
   #login input{width:100%;margin-bottom:10px;padding:10px}
   .err{color:#b00020;font-size:13px;min-height:18px}
   [hidden]{display:none!important}
+  body.not-admin #wipe{display:none!important}   /* test-data wipe: admin only */
   .ptabs{display:flex;gap:8px}
   .ptabs button{border:1px solid #cfd3d8;background:#fff;color:#1d2733;border-radius:8px;padding:9px 18px;font:inherit;font-size:14.5px;font-weight:600;cursor:pointer}
   .ptabs button.on{background:#1f5fbf;border-color:#1f5fbf;color:#fff}
@@ -56,7 +57,7 @@
 <div class="devbar">🧪 نسخة تجريبية — للتطوير فقط، مش للاستخدام الفعلي</div>
 
 <div id="login">
-  <h2 style="margin-top:0;text-align:center">متابعة الحلقات – دخول الأدمن</h2>
+  <h2 style="margin-top:0;text-align:center">متابعة الحلقات – تسجيل الدخول</h2>
   <form id="lf">
     <input id="lu" placeholder="اسم المستخدم" dir="ltr" value="admin" autocapitalize="none">
     <input id="lp" type="password" placeholder="الباسورد" dir="ltr" autocomplete="current-password">
@@ -115,7 +116,7 @@
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, collection, getDocs, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getFirestore, collection, getDocs, deleteDoc, onSnapshot, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBR-MeJoQ1MAIATbB9rW5ut14VXjixpM_c",
@@ -290,11 +291,30 @@ $("lf").addEventListener("submit", async e => {
   catch (err) { $("lm").textContent = err.code === "auth/network-request-failed" ? "مفيش اتصال بالنت" : "اسم المستخدم أو الباسورد غلط"; }
 });
 $("out").onclick = () => signOut(auth);
+// a senior account that opens a page it doesn't have goes to its own first page
+const HOME = { sproducer: "dashboard.html", sscreener: "dashboard.html?p=review" };
+async function roleOfUser(u) {
+  if (!u) return "";
+  if (u.email === ADMIN) return "admin";
+  try { const a = await getDoc(doc(db, "allowed", u.uid)); return (a.exists() && a.data().role) || "producer"; } catch (e) { return ""; }
+}
+const REVIEW_PAGE = (q => q.get("p") === "review" || q.get("tab") === "report")(new URLSearchParams(location.search));
 onAuthStateChanged(auth, async u => {
-  if (u && u.email === ADMIN) {
+  const role = await roleOfUser(u);
+  if (auth.currentUser !== u) return;
+  // حالة الحلقات: admin + Senior Producer · تقرير المشاهدة: admin + Senior Producer + Senior Screener
+  const ok = role === "admin" || role === "sproducer" || (role === "sscreener" && REVIEW_PAGE);
+  window.PRG_ROLE = ok ? role : "";
+  document.body.classList.toggle("not-admin", role !== "admin");
+  if (u && ok) {
     $("login").hidden = true; $("app").hidden = false;
-    startLive();
-  } else if (u) { stopLive(); $("lm").textContent = "الصفحة دي للأدمن بس."; await signOut(auth); }
+    if (!REVIEW_PAGE) startLive();
+    window.dispatchEvent(new Event("prg-role"));   // the report part loads now
+  } else if (u) {
+    stopLive();
+    if (HOME[role]) { location.replace(HOME[role]); return; }
+    $("lm").textContent = "الصفحة دي مش ضمن صلاحيات الحساب ده."; await signOut(auth);
+  }
   else { stopLive(); $("app").hidden = true; $("login").hidden = false; }
 });
 </script>
@@ -316,8 +336,8 @@ document.querySelectorAll("[data-ptab]").forEach(b => b.onclick = () => {
   const rep = b.dataset.ptab === "report";
   document.querySelectorAll("[data-ptab]").forEach(x => x.classList.toggle("on", x === b));
   $("tabStatus").hidden = rep; $("tabReport").hidden = !rep;
-  $("csv").hidden = rep; $("wipe").hidden = rep || !IS_DEV;
-  if (rep && !RC && auth.currentUser && auth.currentUser.email === ADMIN) loadReport();
+  $("csv").hidden = rep; $("wipe").hidden = rep || !location.pathname.includes("prg-form-dev");   // IS_DEV lives in the other script
+  if (rep && !RC && window.PRG_ROLE) loadReport();
 });
 
 let RC = null, loading = false;
@@ -382,7 +402,8 @@ $("rcsv").onclick = () => {
   a.download = "reviews_" + ($("rv").value || "all") + ".csv";
   document.body.appendChild(a); a.click(); a.remove();
 };
-onAuthStateChanged(auth, u => { if (!u) { RC = null; return; } if (u.email === ADMIN && !$("tabReport").hidden && !RC) loadReport(); });
+onAuthStateChanged(auth, u => { if (!u) RC = null; });
+window.addEventListener("prg-role", () => { if (window.PRG_ROLE && !$("tabReport").hidden && !RC) loadReport(); });
 // opened as dashboard.html?tab=report (e.g. from an old link): start on the report
 // two pages share this file: dashboard.html = حالة الحلقات (متابعة الحلقات), dashboard.html?p=review = تقرير المشاهدة (الرقابة).
 // the top bar picks the page, so the page's own tab buttons are hidden ("?tab=report" still works for old links)
