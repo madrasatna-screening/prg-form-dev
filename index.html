@@ -2409,9 +2409,10 @@ onAuthStateChanged(auth, async u => {
   const admin = u.email === "admin@prg.local";
   let role = "producer";
   if (!admin) { try { const a = await getDoc(doc(db, "allowed", u.uid)); role = (a.exists() && a.data().role) || "producer"; } catch (e) { return; } }
-  btn.hidden = !(admin || role === "producer");
+  // the shoot dashboard is for the montage producer only (the admin follows shooting from 🎬 التصوير)
+  btn.hidden = admin || role !== "producer";
   $("sdRebuild").hidden = !admin;
-  watchShoots(admin || role === "producer");
+  watchShoots(!admin && role === "producer");
 });
 </script>
 <script type="module" src="adminnav.js"></script>
