@@ -185,7 +185,7 @@ const SECTION = new URLSearchParams(location.search).get("p") === "manage" ? "ma
 const IN_SECTION = { subs: ["subs"], manage: ["users", "lists"] }[SECTION];
 document.querySelectorAll("[data-tab]").forEach(b => b.hidden = !IN_SECTION.includes(b.dataset.tab));
 $("tabsBar").hidden = IN_SECTION.length < 2;
-if (SECTION === "manage") document.title = document.title.replace("التسليمات", "الإدارة");
+if (SECTION === "manage") document.title = document.title.replace("التسليمات", "الإعدادات");
 
 /* ---------- submissions (live: the list updates by itself, no refresh button) ---------- */
 let subsUnsub = null, subsReadyDone;
