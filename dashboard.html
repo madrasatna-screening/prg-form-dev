@@ -316,7 +316,7 @@ document.querySelectorAll("[data-ptab]").forEach(b => b.onclick = () => {
   const rep = b.dataset.ptab === "report";
   document.querySelectorAll("[data-ptab]").forEach(x => x.classList.toggle("on", x === b));
   $("tabStatus").hidden = rep; $("tabReport").hidden = !rep;
-  $("csv").hidden = rep;
+  $("csv").hidden = rep; $("wipe").hidden = rep || !IS_DEV;
   if (rep && !RC && auth.currentUser && auth.currentUser.email === ADMIN) loadReport();
 });
 
@@ -384,7 +384,11 @@ $("rcsv").onclick = () => {
 };
 onAuthStateChanged(auth, u => { if (!u) { RC = null; return; } if (u.email === ADMIN && !$("tabReport").hidden && !RC) loadReport(); });
 // opened as dashboard.html?tab=report (e.g. from an old link): start on the report
-if (new URLSearchParams(location.search).get("tab") === "report") document.querySelector('[data-ptab="report"]').click();
+// two pages share this file: dashboard.html = حالة الحلقات (متابعة الحلقات), dashboard.html?p=review = تقرير المشاهدة (الرقابة).
+// the top bar picks the page, so the page's own tab buttons are hidden ("?tab=report" still works for old links)
+{ const q = new URLSearchParams(location.search);
+  if (q.get("p") === "review" || q.get("tab") === "report") document.querySelector('[data-ptab="report"]').click();
+  $("ptabs").style.display = "none"; }
 </script>
 <script type="module" src="adminnav.js"></script>
 </body>
