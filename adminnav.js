@@ -1,5 +1,5 @@
 /* One navigation bar for the admin, the same on every page:
-   متابعة الحلقات · التصوير · المونتاج (التسليمات · الاستمارة) · الرقابة · الإدارة
+   متابعة الحلقات · التصوير · المونتاج (التسليمات · الاستمارة) · الرقابة · الإعدادات
    It shows only while the admin is signed in; everyone else never sees it. */
 import "./datefmt.js";   // every date box shows day/month/year
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
@@ -24,7 +24,7 @@ const GROUPS = [
   ["🎬 التصوير", [[SITE + "prg-form/shoot.html", "سجل التصوير"]]],
   ["🎞️ المونتاج", [[SITE + "prg-form-dev/admin.html", "📋 التسليمات"], [SITE + "prg-form-dev/index.html", "📝 الاستمارة"]]],
   ["👁️ الرقابة", [[SITE + "prg-form-dev/dashboard.html?p=review", "تقرير المشاهدة"]]],
-  ["⚙️ الإدارة", [[SITE + "prg-form-dev/admin.html?p=manage", "المستخدمين والقوائم"]]]
+  ["⚙️ الإعدادات", [[SITE + "prg-form-dev/admin.html?p=manage", "المستخدمين والقوائم"]]]
 ];
 const norm = p => p.replace(/\/$/, "/index.html").toLowerCase();
 // a page is its path plus "?p=…" (admin.html and admin.html?p=manage are two pages)
