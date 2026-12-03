@@ -1,5 +1,5 @@
 /* One navigation bar for the admin, the same on every page:
-   المونتاج (الاستمارة · التسليمات) · التصوير · الرقابة · متابعة الحلقات · الإدارة
+   المونتاج (التسليمات · الاستمارة) · التصوير · الرقابة · متابعة الحلقات · الإدارة
    It shows only while the admin is signed in; everyone else never sees it. */
 import "./datefmt.js";   // every date box shows day/month/year
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
@@ -20,7 +20,7 @@ const app = getApps().length ? getApp() : initializeApp({
 const SITE = "https://madrasatna-screening.github.io/";
 // the bar is grouped by department; a department with more than one page gets a second row of tabs under the bar
 const GROUPS = [
-  ["🎞️ المونتاج", [[SITE + "prg-form-dev/index.html", "📝 الاستمارة"], [SITE + "prg-form-dev/admin.html", "📋 التسليمات"]]],
+  ["🎞️ المونتاج", [[SITE + "prg-form-dev/admin.html", "📋 التسليمات"], [SITE + "prg-form-dev/index.html", "📝 الاستمارة"]]],
   ["🎬 التصوير", [[SITE + "prg-form/shoot.html", "سجل التصوير"]]],
   ["👁️ الرقابة", [[SITE + "prg-form-dev/dashboard.html?p=review", "تقرير المشاهدة"]]],
   ["📊 متابعة الحلقات", [[SITE + "prg-form-dev/dashboard.html", "حالة الحلقات"]]],
