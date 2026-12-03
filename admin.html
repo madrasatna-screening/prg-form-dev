@@ -29,12 +29,14 @@
   #login input{width:100%;margin-bottom:10px}
   .sum a{color:#1f5fbf;cursor:pointer;text-decoration:underline}
   [hidden]{display:none!important}
+/* «التسليمات» for the Senior Producer: view only for now (no edit / delete buttons) */
+body.ro-subs [data-edit],body.ro-subs [data-del]{display:none!important}
 </style>
 </head>
 <body>
 
 <div id="login">
-  <h2 style="margin-top:0;text-align:center">دخول الأدمن</h2>
+  <h2 style="margin-top:0;text-align:center">تسجيل الدخول</h2>
   <form id="lf">
     <input id="lu" placeholder="اسم المستخدم" dir="ltr" value="admin" autocapitalize="none">
     <input id="lp" type="password" placeholder="الباسورد" dir="ltr">
@@ -157,14 +159,26 @@ $("lf").addEventListener("submit", async e => {
 });
 $("out").onclick = () => signOut(auth);
 
+// a senior account that opens a page it doesn't have goes to its own first page
+const HOME = { sproducer: "dashboard.html", sscreener: "dashboard.html?p=review" };
+async function roleOfUser(u) {
+  if (!u) return "";
+  if (u.email === ADMIN) return "admin";
+  try { const a = await getDoc(doc(db, "allowed", u.uid)); return (a.exists() && a.data().role) || "producer"; } catch (e) { return ""; }
+}
 onAuthStateChanged(auth, async u => {
-  if (u && u.email === ADMIN) {
+  const role = await roleOfUser(u);
+  if (auth.currentUser !== u) return;
+  // the admin opens both pages; the Senior Producer opens «التسليمات» only
+  if (u && (role === "admin" || (role === "sproducer" && SECTION === "subs"))) {
+    document.body.classList.toggle("ro-subs", role !== "admin");
     $("login").hidden = true; $("app").hidden = false;
     if (!$("ff").value && !$("fto").value) $("ff").value = monthOf(new Date()) + "-01";   // opens on this month
     startSubs();
     document.querySelector('[data-tab="' + IN_SECTION[0] + '"]').click();   // the first tab of this page
   } else if (u) {
-    $("lm").textContent = "الحساب ده مش أدمن."; await signOut(auth);
+    if (HOME[role]) { location.replace(HOME[role]); return; }
+    $("lm").textContent = "الصفحة دي مش ضمن صلاحيات الحساب ده."; await signOut(auth);
   } else {
     if (subsUnsub) { subsUnsub(); subsUnsub = null; }
     $("app").hidden = true; $("login").hidden = false;
