@@ -49,11 +49,10 @@
     <button class="btn" id="out">تسجيل خروج</button>
   </header>
   <main>
-    <div class="tabs">
+    <div class="tabs" id="tabsBar">
       <button class="btn on" data-tab="subs">التسليمات</button>
       <button class="btn" data-tab="users">المستخدمين</button>
       <button class="btn" data-tab="lists">القوائم</button>
-      <button class="btn" data-tab="report">تقرير المشاهدة</button>
     </div>
 
     <section id="tab-subs">
@@ -118,24 +117,6 @@
       </div>
     </section>
 
-    <section id="tab-report" hidden>
-      <div class="card">
-        <div class="row">
-          <div><label>من تاريخ</label><input type="date" id="rf"></div>
-          <div><label>إلى تاريخ</label><input type="date" id="rto"></div>
-          <div><label>المشاهد</label><select id="rv"><option value="">الكل</option></select></div>
-          <div><label>النتيجة</label><select id="rr"><option value="">الكل</option><option value="approved">صالحة للإذاعة</option><option value="changes">فيها ملاحظات</option></select></div>
-          <div><label>بحث</label><input id="rq" placeholder="كود / منتج"></div>
-          <button class="btn" id="rall">كل التواريخ</button>
-          <button class="btn p" id="rcsv">⬇️ تنزيل Excel</button>
-        </div>
-        <div class="msg" id="rm"></div>
-      </div>
-      <div class="card"><b>عدد المراجعات لكل مشاهد</b>
-        <div class="scroll"><table id="rs"></table></div>
-      </div>
-      <div class="card"><div class="scroll"><table id="rtb"></table></div></div>
-    </section>
   </main>
 </div>
 
@@ -181,6 +162,7 @@ onAuthStateChanged(auth, async u => {
     $("login").hidden = true; $("app").hidden = false;
     if (!$("ff").value && !$("fto").value) $("ff").value = monthOf(new Date()) + "-01";   // opens on this month
     startSubs();
+    document.querySelector('[data-tab="' + IN_SECTION[0] + '"]').click();   // the first tab of this page
   } else if (u) {
     $("lm").textContent = "الحساب ده مش أدمن."; await signOut(auth);
   } else {
@@ -194,15 +176,19 @@ document.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click",
   document.querySelectorAll("[data-tab]").forEach(x => x.classList.toggle("on", x === b));
   $("tab-subs").hidden = b.dataset.tab !== "subs";
   $("tab-users").hidden = b.dataset.tab !== "users";
-  $("tab-report").hidden = b.dataset.tab !== "report";
   $("tab-lists").hidden = b.dataset.tab !== "lists";
   if (b.dataset.tab === "lists") loadLists();
   if (b.dataset.tab === "users") loadUsers();
-  if (b.dataset.tab === "report" && !RC) loadReport();
 }));
+/* two pages in one file: «📋 التسليمات» (admin.html) and «⚙️ الإدارة» (admin.html?p=manage: users and lists) */
+const SECTION = new URLSearchParams(location.search).get("p") === "manage" ? "manage" : "subs";
+const IN_SECTION = { subs: ["subs"], manage: ["users", "lists"] }[SECTION];
+document.querySelectorAll("[data-tab]").forEach(b => b.hidden = !IN_SECTION.includes(b.dataset.tab));
+$("tabsBar").hidden = IN_SECTION.length < 2;
+if (SECTION === "manage") document.title = document.title.replace("التسليمات", "الإدارة");
 
 /* ---------- submissions (live: the list updates by itself, no refresh button) ---------- */
-let subsUnsub = null, subsReadyDone, reportTimer = null;
+let subsUnsub = null, subsReadyDone;
 const subsReady = new Promise(r => subsReadyDone = r);
 function startSubs() {
   if (subsUnsub) return;
@@ -215,8 +201,6 @@ function startSubs() {
     $("fu").value = names.includes(cur) ? cur : "";
     render();
     subsReadyDone();
-    // the viewing report is built from the reviews: rebuild it when something changed
-    if (RC) { RC = null; if (!$("tab-report").hidden) { clearTimeout(reportTimer); reportTimer = setTimeout(loadReport, 1500); } }
     openFromLink();
   }, err => { $("sm").textContent = "مقدرتش أحمّل التسليمات: " + (err.code || err.message); });
 }
@@ -675,63 +659,7 @@ $("lsSave").onclick = async () => {
   $("lsSave").disabled = false;
 };
 
-/* ---------- who watched what ---------- */
-let RC = null;
-const RES = r => r === "approved" ? "صالحة للإذاعة" : "فيها ملاحظات";
-async function loadReport() {
-  $("rm").textContent = "جاري تحميل المراجعات…";
-  try {
-    if (!all.length) await loadSubs();
-    const subs = all.filter(r => (r.round || 0) > 0), out = [];
-    for (let i = 0; i < subs.length; i += 10) {
-      await Promise.all(subs.slice(i, i + 10).map(async s => {
-        try {
-          const ns = (await getDocs(collection(db, "submissions", s.id, "notes"))).docs.map(d => d.data());
-          ns.filter(n => n.kind === "round").forEach(n => out.push({
-            at: n.ts?.toDate?.() || null, viewer: n.byName || "", round: n.round, result: n.result,
-            notes: ns.filter(x => x.kind === "note" && x.round === n.round).length,
-            code: s.code, producer: s.producer, grade: s.grade, subject: s.subject, episode: s.episode }));
-        } catch (err) {}
-      }));
-      $("rm").textContent = "جاري التحميل… " + Math.min(subs.length, i + 10) + " / " + subs.length;
-    }
-    out.sort((a, b) => (b.at || 0) - (a.at || 0));
-    RC = out;
-    let listed = []; try { listed = (await readViewers()).list; } catch (err) {}
-    const cur = $("rv").value, names = [...new Set([...listed, ...out.map(r => r.viewer).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "ar"));
-    $("rv").innerHTML = '<option value="">الكل</option>' + names.map(n => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("");
-    $("rv").value = names.includes(cur) ? cur : "";
-    renderReport();
-  } catch (err) { $("rm").textContent = "خطأ: " + (err.code || err.message); }
-}
-function reportRows() {
-  const v = $("rv").value, q = $("rq").value.trim().toLowerCase(), r = $("rr").value;
-  const f = $("rf").value ? new Date($("rf").value + "T00:00:00") : null, t = $("rto").value ? new Date($("rto").value + "T23:59:59.999") : null;
-  return (RC || []).filter(x => (!v || x.viewer === v) && (!r || (r === "approved" ? x.result === "approved" : x.result !== "approved"))
-    && (!f || (x.at && x.at >= f)) && (!t || (x.at && x.at <= t))
-    && (!q || [x.code, x.producer].join(" ").toLowerCase().includes(q)));
-}
-function renderReport() {
-  if (!RC) return;
-  const rows = reportRows(), by = {};
-  rows.forEach(x => { const k = x.viewer || "—"; (by[k] = by[k] || { n: 0, eps: new Set() }).n++; by[k].eps.add(x.code); });
-  $("rs").innerHTML = "<tr><th>المشاهد</th><th>عدد المراجعات</th><th>عدد الحلقات المختلفة</th></tr>"
-    + Object.keys(by).sort((a, b) => by[b].n - by[a].n).map(k => "<tr><td>" + esc(k) + "</td><td>" + by[k].n + "</td><td>" + by[k].eps.size + "</td></tr>").join("");
-  $("rtb").innerHTML = "<tr><th>التاريخ</th><th>المشاهد</th><th>المشاهدة</th><th>النتيجة</th><th>الكود</th><th>المنتج</th><th>الصف</th><th>المادة</th><th>الحلقة</th><th>عدد الملاحظات</th></tr>"
-    + rows.map(x => '<tr><td dir="ltr">' + esc(fmt(x.at)) + "</td><td>" + esc(x.viewer) + "</td><td>" + esc(ORD[x.round - 1] || x.round) + "</td><td>" + RES(x.result) + "</td><td>" + esc(x.code) + "</td><td>" + esc(x.producer) + "</td><td>" + esc(x.grade) + "</td><td>" + esc(x.subject) + "</td><td>" + esc(x.episode) + "</td><td>" + x.notes + "</td></tr>").join("");
-  $("rm").textContent = rows.length + " مراجعة";
-}
-["rv", "rf", "rto", "rr", "rq"].forEach(id => $(id).addEventListener("input", renderReport));
-$("rall").onclick = () => { $("rf").value = ""; $("rto").value = ""; renderReport(); };
-$("rcsv").onclick = () => {
-  const rows = reportRows(), q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
-  const head = ["التاريخ", "المشاهد", "المشاهدة", "النتيجة", "الكود", "المنتج", "الصف", "المادة", "رقم الحلقة", "عدد الملاحظات"];
-  const lines = [head.map(q).join(",")].concat(rows.map(x => [fmt(x.at), x.viewer, ORD[x.round - 1] || x.round, RES(x.result), x.code, x.producer, x.grade, x.subject, x.episode, x.notes].map(q).join(",")));
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
-  a.download = "reviews_" + ($("rv").value || "all") + ".csv";
-  document.body.appendChild(a); a.click(); a.remove();
-};
+/* the viewing report («تقرير المشاهدة») moved to «📊 متابعة الحلقات» (dashboard.html) */
 </script>
 <script type="module" src="adminnav.js"></script>
 </body>
