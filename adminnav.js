@@ -1,5 +1,5 @@
 /* One navigation bar for the admin, the same on every page:
-   التسليمات · متابعة الحلقات · سجل التصوير · الاستمارة
+   التسليمات · متابعة الحلقات · سجل التصوير · الاستمارة · الإدارة
    It shows only while the admin is signed in; everyone else never sees it. */
 import "./datefmt.js";   // every date box shows day/month/year
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
@@ -22,10 +22,13 @@ const PAGES = [
   [SITE + "prg-form-dev/admin.html", "📋 التسليمات"],
   [SITE + "prg-form-dev/dashboard.html", "📊 متابعة الحلقات"],
   [SITE + "prg-form/shoot.html", "🎬 سجل التصوير"],
-  [SITE + "prg-form-dev/index.html", "📝 الاستمارة"]
+  [SITE + "prg-form-dev/index.html", "📝 الاستمارة"],
+  [SITE + "prg-form-dev/admin.html?p=manage", "⚙️ الإدارة"]
 ];
 const norm = p => p.replace(/\/$/, "/index.html").toLowerCase();
-const here = norm(location.pathname);
+// a page is its path plus "?p=…" (admin.html and admin.html?p=manage are two pages)
+const pageKey = u => { const x = new URL(u, location.href), p = x.searchParams.get("p"); return norm(x.pathname) + (p ? "?p=" + p : ""); };
+const here = pageKey(location.href);
 
 const css = document.createElement("style");
 css.textContent =
@@ -67,7 +70,7 @@ document.head.appendChild(css);
 const nav = document.createElement("nav");
 nav.className = "anav"; nav.hidden = true; nav.setAttribute("aria-label", "صفحات الأدمن");
 nav.innerHTML = PAGES.map(([f, t]) =>
-  `<a href="${f}"${norm(new URL(f).pathname) === here ? ' class="on" aria-current="page"' : ""}>${t}</a>`).join("") +
+  `<a href="${f}"${pageKey(f) === here ? ' class="on" aria-current="page"' : ""}>${t}</a>`).join("") +
   '<span class="me"><button type="button" id="anavMe" dir="ltr">👤 admin ▾</button>' +
   '<span class="menu" id="anavMenu" hidden><button type="button" id="anavPw">🔑 تغيير الباسورد</button>' +
   '<button type="button" id="anavOut">تسجيل خروج</button></span></span>';
