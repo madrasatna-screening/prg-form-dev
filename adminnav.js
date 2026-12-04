@@ -5,7 +5,7 @@
 import "./datefmt.js";   // every date box shows day/month/year
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const ADMIN = "admin@prg.local";
 const app = getApps().length ? getApp() : initializeApp({
@@ -109,7 +109,16 @@ function drawFor(role) {
   sub.innerHTML = subOn ? cur[1].map(([f, t]) => `<a href="${f}"${pageKey(f) === here ? ' class="on" aria-current="page"' : ""}>${t}</a>`).join("") : "";
 }
 
-const auth = getAuth(app), db = getFirestore(app);
+// in the phone app, the pages with big tables (متابعة الحلقات · التسليمات · التصوير) keep their data on the device too:
+// same rule as in those pages; whichever starts first sets it up (shoot.html runs this file first)
+const dbFor = a => {
+  if (window.top === window && /\/(dashboard|admin|shoot)\.html$/.test(location.pathname)
+      && (matchMedia("(display-mode: standalone)").matches || navigator.standalone === true)) {
+    try { return initializeFirestore(a, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); } catch (e) {}
+  }
+  return getFirestore(a);
+};
+const auth = getAuth(app), db = dbFor(app);
 // use the page's own logout when it has one (the shooting log warns about unsaved changes first)
 const menu = nav.querySelector("#anavMenu");
 nav.querySelector("#anavMe").onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; };
